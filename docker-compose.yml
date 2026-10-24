@@ -1,0 +1,72 @@
+# =========================================================================
+# CampusFind — Multi-Container Docker Compose Specification
+# Local Application & Persistent PostgreSQL Database
+# =========================================================================
+
+services:
+  # -----------------------------------------------------------------------
+  # PostgreSQL 16 Database Service
+  # -----------------------------------------------------------------------
+  postgres-db:
+    image: postgres:16-alpine
+    container_name: campusfind-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-campusfind_db}
+      POSTGRES_USER: ${POSTGRES_USER:-campusfind_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-campusfind_secure_pwd}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-campusfind_user} -d $${POSTGRES_DB:-campusfind_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - campusfind-net
+
+  # -----------------------------------------------------------------------
+  # Spring Boot Web Application Service
+  # -----------------------------------------------------------------------
+  campusfind-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: campusfind-app
+    restart: unless-stopped
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-db:5432/${POSTGRES_DB:-campusfind_db}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-campusfind_user}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-campusfind_secure_pwd}
+      SERVER_PORT: 8080
+    ports:
+      - "8085:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - campusfind-net
+
+# -------------------------------------------------------------------------
+# Persistent Volume Storage
+# -------------------------------------------------------------------------
+volumes:
+  postgres-data:
+    driver: local
+
+# -------------------------------------------------------------------------
+# Internal Bridge Network
+# -------------------------------------------------------------------------
+networks:
+  campusfind-net:
+    driver: bridge

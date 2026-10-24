@@ -1,0 +1,22 @@
+# ==========================================
+# CampusFind - Docker Ignore Rules
+# ==========================================
+.git/
+.gitignore
+.gitattributes
+target/
+*.log
+logs/
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+docs/
+*.md
+.env
+.env.local
+postgres-data/
+pgdata/
+h2-data/
