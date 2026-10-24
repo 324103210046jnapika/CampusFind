@@ -1,0 +1,85 @@
+package com.campusfind.service;
+
+import com.campusfind.entity.Item;
+import com.campusfind.entity.ItemHistory;
+import com.campusfind.enums.ItemCategory;
+import com.campusfind.enums.ItemStatus;
+import com.campusfind.enums.ReportType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+import java.util.List;
+
+/**
+ * Service interface defining item lifecycle management and search operations.
+ */
+public interface ItemService {
+
+    /**
+     * Reports a new lost or found item with an initial history entry.
+     *
+     * @param item           the item to create
+     * @param initialRemarks remarks regarding the initial report
+     * @return the saved item with generated ID
+     */
+    Item reportItem(Item item, String initialRemarks);
+
+    /**
+     * Retrieves an item by its persistent identifier.
+     *
+     * @param id the item ID
+     * @return the found item
+     * @throws com.campusfind.exception.ResourceNotFoundException if no item exists with the ID
+     */
+    Item getItemById(Long id);
+
+    /**
+     * Searches and filters items dynamically with database-side pagination.
+     *
+     * @param keyword    text search matching title, description, or location
+     * @param reportType filter by LOST or FOUND
+     * @param category   filter by ItemCategory
+     * @param status     filter by ItemStatus
+     * @param pageable   pagination and sorting criteria
+     * @return paginated results
+     */
+    Page<Item> searchItems(String keyword,
+                           ReportType reportType,
+                           ItemCategory category,
+                           ItemStatus status,
+                           Pageable pageable);
+
+    /**
+     * Updates an item's status through the validated state machine.
+     *
+     * @param itemId    identifier of the item
+     * @param newStatus proposed new status
+     * @param remarks   audit notes or reason for status update
+     * @param changedBy identity or role of the user performing the transition
+     * @return updated item
+     */
+    Item updateItemStatus(Long itemId, ItemStatus newStatus, String remarks, String changedBy);
+
+    /**
+     * Retrieves the audit history timeline for a specific item.
+     *
+     * @param itemId the item ID
+     * @return list of audit records ordered newest first
+     */
+    List<ItemHistory> getItemHistory(Long itemId);
+
+    /**
+     * Counts items by report type.
+     */
+    long countByReportType(ReportType reportType);
+
+    /**
+     * Counts items by status.
+     */
+    long countByStatus(ItemStatus status);
+
+    /**
+     * Counts items by category.
+     */
+    long countByCategory(ItemCategory category);
+}

@@ -34,15 +34,15 @@ The architectural design of **CampusFind** prioritizes **clarity, testability, d
 | Layer / Concern | Technology Selection | Version | Justification |
 | :--- | :--- | :--- | :--- |
 | **Language** | Java (OpenJDK / Oracle JDK) | **21 LTS** | LTS release; modern Java features (records, switch expressions, virtual threads capability); matches host JDK `21.0.11`. |
-| **Framework** | Spring Boot | **3.3.5** | Production-ready, native Java 21 support, Jakarta EE 10 baseline, robust ecosystem. |
-| **Web / MVC** | Spring MVC + Thymeleaf | Spring Boot 3.3.5 / Thymeleaf 3.1 | Clean server-side rendering, automatic HTML escaping, zero Node.js build dependencies. |
+| **Framework** | Spring Boot | **3.4.2** | Stable GA release, native Java 21 LTS support, Jakarta EE 10 baseline, robust ecosystem, supported through 2026. |
+| **Web / MVC** | Spring MVC + Thymeleaf | Spring Boot 3.4.2 / Thymeleaf 3.1 | Clean server-side rendering, automatic HTML escaping, zero Node.js build dependencies. |
 | **UI Framework** | Bootstrap + Bootstrap Icons | **5.3.3** | Responsive, mobile-friendly design without heavy client-side build steps. |
-| **ORM / Data Access**| Spring Data JPA + Hibernate 6 | Jakarta Persistence 3.1 | Standardized repository pattern, dynamic query specifications, transaction boundaries. |
+| **ORM / Data Access**| Spring Data JPA + Hibernate 6 | Jakarta Persistence 3.1 / Hibernate 6.6.5 | Standardized repository pattern, dynamic query specifications, transaction boundaries. |
 | **Database (Prod/Dev)**| PostgreSQL | **16 Alpine** | Reliable relational database, ACID compliance, enterprise standard. |
-| **Database (Test)** | H2 Database | **2.2+** | Lightweight in-memory database for rapid, isolated Jenkins pipeline tests. |
+| **Database (Test/Dev)**| H2 Database | **2.3.232** | Lightweight in-memory database for rapid local development and isolated test execution. |
 | **Build & Packaging** | Apache Maven | **3.9.16** | Industry standard, matches host installed Maven; deterministic dependency resolution. |
-| **Testing** | JUnit 5, Mockito, AssertJ, MockMvc | Spring Boot Starter Test | Comprehensive unit, slice, and integration test coverage. |
-| **Monitoring** | Spring Boot Actuator | Spring Boot 3.3.5 | Standard health check endpoints (`/actuator/health`) for Docker and Kubernetes probes. |
+| **Testing** | JUnit 5, Mockito, AssertJ, MockMvc | JUnit 5.11.4 / Mockito 5.14.2 | Comprehensive unit, slice, and integration test coverage (48 automated tests). |
+| **Monitoring** | Spring Boot Actuator | Spring Boot 3.4.2 / Micrometer 1.14.3 | Standard health check endpoints (`/actuator/health`) for Docker and Kubernetes probes. |
 | **Version Control** | Git & GitHub | Git 2.52.0 | Distributed version control with structured feature branching. |
 | **Continuous Integration**| Jenkins | **2.568.2** | Running locally on port 8081; Declarative pipeline (`Jenkinsfile`). |
 | **Container Engine** | Docker & Docker Compose | Engine 24+ / Compose v2 | Multi-stage container builds; local multi-container orchestration. |

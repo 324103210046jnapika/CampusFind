@@ -1,0 +1,23 @@
+package com.campusfind.repository;
+
+import com.campusfind.entity.Item;
+import com.campusfind.enums.ItemCategory;
+import com.campusfind.enums.ItemStatus;
+import com.campusfind.enums.ReportType;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Spring Data JPA repository for Item entities, supporting dynamic specifications
+ * and aggregate metric queries.
+ */
+@Repository
+public interface ItemRepository extends JpaRepository<Item, Long>, JpaSpecificationExecutor<Item> {
+
+    long countByReportType(ReportType reportType);
+
+    long countByStatus(ItemStatus status);
+
+    long countByCategory(ItemCategory category);
+}
