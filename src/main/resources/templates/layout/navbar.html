@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+</head>
+<body>
+<nav th:fragment="navbar" class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm mb-4">
+    <div class="container">
+        <a class="navbar-brand d-flex align-items-center fw-bold" th:href="@{/}">
+            <i class="bi bi-compass me-2 fs-4"></i>
+            CampusFind
+            <span class="badge bg-light text-primary ms-2 fs-6">Lost &amp; Found</span>
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarContent"
+                aria-controls="navbarContent" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarContent">
+            <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/dashboard}"><i class="bi bi-speedometer2 me-1"></i> Dashboard</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/items}"><i class="bi bi-search me-1"></i> Browse Catalog</a>
+                </li>
+            </ul>
+            <div class="d-flex gap-2">
+                <a th:href="@{/items/report/lost}" class="btn btn-warning btn-sm text-dark fw-semibold">
+                    <i class="bi bi-question-circle me-1"></i> Report Lost
+                </a>
+                <a th:href="@{/items/report/found}" class="btn btn-light btn-sm text-primary fw-semibold">
+                    <i class="bi bi-check2-circle me-1"></i> Report Found
+                </a>
+                <a th:href="@{/actuator/health}" target="_blank" class="btn btn-outline-light btn-sm" title="View System Health">
+                    <i class="bi bi-heart-pulse"></i> Health
+                </a>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<footer th:fragment="footer" class="bg-light text-secondary text-center py-4 mt-5 border-top">
+    <div class="container">
+        <p class="mb-1 fw-semibold text-dark">
+            <i class="bi bi-shield-check text-primary me-1"></i> CampusFind — Campus Lost &amp; Found Management System
+        </p>
+        <p class="small text-muted mb-0">
+            III B.Tech CSE DevOps Case Study &bull; Spring Boot 3.5 LTS &bull; Java 21 &bull; Docker &bull; Kubernetes
+        </p>
+    </div>
+</footer>
+
+<div th:fragment="alerts" class="container">
+    <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
+        <i class="bi bi-check-circle-fill me-2"></i>
+        <span th:text="${successMessage}">Success message</span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>
+        <span th:text="${errorMessage}">Error message</span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+</div>
+</body>
+</html>

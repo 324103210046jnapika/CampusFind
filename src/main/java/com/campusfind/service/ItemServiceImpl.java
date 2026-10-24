@@ -145,6 +145,11 @@ public class ItemServiceImpl implements ItemService {
     }
 
     @Override
+    public long countTotalItems() {
+        return itemRepository.count();
+    }
+
+    @Override
     public long countByReportType(ReportType reportType) {
         return itemRepository.countByReportType(reportType);
     }

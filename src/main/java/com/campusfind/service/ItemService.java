@@ -69,6 +69,11 @@ public interface ItemService {
     List<ItemHistory> getItemHistory(Long itemId);
 
     /**
+     * Counts all reported items across the system.
+     */
+    long countTotalItems();
+
+    /**
      * Counts items by report type.
      */
     long countByReportType(ReportType reportType);

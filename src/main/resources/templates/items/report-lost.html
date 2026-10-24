@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Report Lost Item — CampusFind</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <style>
+        body { background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    </style>
+</head>
+<body>
+
+<div th:replace="~{layout/navbar :: navbar}"></div>
+<div th:replace="~{layout/navbar :: alerts}"></div>
+
+<main class="container my-4" style="max-width: 800px;">
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a th:href="@{/}" class="text-decoration-none">Dashboard</a></li>
+            <li class="breadcrumb-item"><a th:href="@{/items}" class="text-decoration-none">Items</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Report Lost Item</li>
+        </ol>
+    </nav>
+
+    <div class="card border-0 shadow-sm rounded-3 bg-white">
+        <div class="card-header bg-warning bg-opacity-10 border-bottom border-warning border-opacity-25 py-3">
+            <h4 class="card-title fw-bold text-dark mb-0">
+                <i class="bi bi-question-circle text-warning me-2"></i>Report a Lost Item
+            </h4>
+            <p class="text-muted small mb-0 mt-1">
+                Provide accurate details about the misplaced item to help campus security and finders identify your property.
+            </p>
+        </div>
+        <div class="card-body p-4">
+            <form th:action="@{/items/report/lost}" th:object="${itemForm}" method="post" novalidate>
+                <!-- Title -->
+                <div class="mb-3">
+                    <label for="title" class="form-label fw-semibold">Item Title / Name <span class="text-danger">*</span></label>
+                    <input type="text" id="title" th:field="*{title}" class="form-control"
+                           th:classappend="${#fields.hasErrors('title')} ? 'is-invalid'"
+                           placeholder="e.g. Casio fx-991EX Scientific Calculator" required>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('title')}" th:errors="*{title}">Title error</div>
+                    <div class="form-text">Give a concise name identifying the item clearly.</div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <!-- Category -->
+                    <div class="col-md-6">
+                        <label for="category" class="form-label fw-semibold">Category <span class="text-danger">*</span></label>
+                        <select id="category" th:field="*{category}" class="form-select"
+                                th:classappend="${#fields.hasErrors('category')} ? 'is-invalid'" required>
+                            <option value="">Select Item Category...</option>
+                            <option th:each="cat : ${categories}"
+                                    th:value="${cat}"
+                                    th:text="${cat.displayName}">Category</option>
+                        </select>
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('category')}" th:errors="*{category}">Category error</div>
+                    </div>
+
+                    <!-- Date Event -->
+                    <div class="col-md-6">
+                        <label for="dateEvent" class="form-label fw-semibold">Date &amp; Time Lost <span class="text-danger">*</span></label>
+                        <input type="datetime-local" id="dateEvent" th:field="*{dateEvent}" class="form-control"
+                               th:classappend="${#fields.hasErrors('dateEvent')} ? 'is-invalid'" required>
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('dateEvent')}" th:errors="*{dateEvent}">Date error</div>
+                    </div>
+                </div>
+
+                <!-- Location -->
+                <div class="mb-3">
+                    <label for="location" class="form-label fw-semibold">Lost Location on Campus <span class="text-danger">*</span></label>
+                    <input type="text" id="location" th:field="*{location}" class="form-control"
+                           th:classappend="${#fields.hasErrors('location')} ? 'is-invalid'"
+                           placeholder="e.g. CSE Lab 3, 3rd Floor Tech Block or Central Library Table 4" required>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('location')}" th:errors="*{location}">Location error</div>
+                </div>
+
+                <!-- Description -->
+                <div class="mb-3">
+                    <label for="description" class="form-label fw-semibold">Detailed Description <span class="text-danger">*</span></label>
+                    <textarea id="description" th:field="*{description}" class="form-control" rows="3"
+                              th:classappend="${#fields.hasErrors('description')} ? 'is-invalid'"
+                              placeholder="Mention color, brand, distinct scratches, stickers, or marks that distinguish your item..." required></textarea>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('description')}" th:errors="*{description}">Description error</div>
+                </div>
+
+                <hr class="my-4 text-muted">
+                <h6 class="fw-bold text-dark mb-3"><i class="bi bi-person-badge text-primary me-2"></i>Claimant Contact Information</h6>
+
+                <div class="row g-3 mb-3">
+                    <!-- Reporter Name -->
+                    <div class="col-md-4">
+                        <label for="reporterName" class="form-label fw-semibold">Your Full Name <span class="text-danger">*</span></label>
+                        <input type="text" id="reporterName" th:field="*{reporterName}" class="form-control"
+                               th:classappend="${#fields.hasErrors('reporterName')} ? 'is-invalid'"
+                               placeholder="e.g. Rahul Sharma" required>
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('reporterName')}" th:errors="*{reporterName}">Name error</div>
+                    </div>
+
+                    <!-- Reporter Email -->
+                    <div class="col-md-4">
+                        <label for="reporterEmail" class="form-label fw-semibold">College Email</label>
+                        <input type="email" id="reporterEmail" th:field="*{reporterEmail}" class="form-control"
+                               th:classappend="${#fields.hasErrors('reporterEmail')} ? 'is-invalid'"
+                               placeholder="e.g. student@college.edu">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('reporterEmail')}" th:errors="*{reporterEmail}">Email error</div>
+                    </div>
+
+                    <!-- Reporter Phone -->
+                    <div class="col-md-4">
+                        <label for="reporterPhone" class="form-label fw-semibold">Contact Phone</label>
+                        <input type="tel" id="reporterPhone" th:field="*{reporterPhone}" class="form-control"
+                               th:classappend="${#fields.hasErrors('reporterPhone')} ? 'is-invalid'"
+                               placeholder="e.g. 9876543210">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('reporterPhone')}" th:errors="*{reporterPhone}">Phone error</div>
+                    </div>
+                </div>
+
+                <!-- Initial Remarks -->
+                <div class="mb-4">
+                    <label for="initialRemarks" class="form-label fw-semibold">Additional Remarks / Circumstances</label>
+                    <input type="text" id="initialRemarks" th:field="*{initialRemarks}" class="form-control"
+                           placeholder="e.g. Discovered missing right after lunch break">
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+                    <a th:href="@{/}" class="btn btn-outline-secondary">Cancel</a>
+                    <button type="submit" class="btn btn-warning text-dark fw-bold px-4">
+                        <i class="bi bi-send me-1"></i> Submit Lost Report
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</main>
+
+<div th:replace="~{layout/navbar :: footer}"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
