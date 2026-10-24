@@ -136,17 +136,18 @@ D:\CampusFind\
                                            |
                                            v
 +---------------------------------------------------------------------------------------+
-| PHASE 4: Automated Testing Suite & Test Verification                                  |
+| PHASE 4: Automated Testing Suite & Test Verification (COMPLETED)                      |
 | - MockMvc Controller tests, JPA repository tests, State machine boundary tests        |
-| - Verify 100% test pass rate with 'mvn test'                                          |
+| - 61 automated tests passed with 100% success rate with 'mvn test'                    |
 +---------------------------------------------------------------------------------------+
                                            |
                                            v
 +---------------------------------------------------------------------------------------+
-| PHASE 5: Containerization (Dockerfile & Docker Compose)                               |
-| - Create multi-stage Dockerfile (Eclipse Temurin 21 JRE, non-root user)               |
-| - Author docker-compose.yml with PostgreSQL 16 on port 5433 & CampusFind on 8085      |
-| - Verify local container startup and database persistence                             |
+| PHASE 5: Containerization (Dockerfile & Docker Compose) (ARTIFACTS COMPLETED)         |
+| - Multi-stage Dockerfile (Eclipse Temurin 21 JRE, unprivileged non-root user)         |
+| - docker-compose.yml with PostgreSQL 16 on port 5433 & CampusFind on 8085             |
+| - Persistent volume storage and health checks configured                              |
+| - Docker installation verification: Stopped before container build (Docker missing)   |
 +---------------------------------------------------------------------------------------+
                                            |
                                            v
