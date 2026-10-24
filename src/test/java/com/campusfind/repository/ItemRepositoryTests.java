@@ -135,7 +135,8 @@ class ItemRepositoryTests {
     @DisplayName("Search supports pagination and deterministic sorting")
     void searchSupportsPaginationAndSorting() {
         PageRequest pageRequest = PageRequest.of(0, 1, Sort.by(Sort.Direction.DESC, "dateEvent"));
-        Page<Item> page = itemRepository.findAll(Specification.where(null), pageRequest);
+        Specification<Item> allSpec = ItemSpecification.filter(null, null, null, null);
+        Page<Item> page = itemRepository.findAll(allSpec, pageRequest);
 
         assertThat(page.getTotalElements()).isEqualTo(2);
         assertThat(page.getTotalPages()).isEqualTo(2);
