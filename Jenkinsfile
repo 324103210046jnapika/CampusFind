@@ -133,24 +133,18 @@ pipeline {
                 bat """
                     @echo off
                     echo Verifying Docker daemon accessibility...
-                    docker info >nul 2>&1
-                    if errorlevel 1 (
+                    docker info
+                    set DOCKER_EC=%ERRORLEVEL%
+                    if %DOCKER_EC% NEQ 0 (
                         echo ========================================================
-                        echo ERROR: Jenkins cannot communicate with Docker daemon!
-                        echo Root Cause:
-                        echo   Jenkins is running under Windows Service 'LocalSystem' (Session 0),
-                        echo   which cannot access Docker Desktop's user-session pipe (Session 1).
-                        echo.
-                        echo Required Fix:
-                        echo   Configure Jenkins service to Log On as 'Jnapikachowdary':
-                        echo   1. Open services.msc -> Right click 'Jenkins' -> Properties.
-                        echo   2. On 'Log On' tab, select 'This account', enter credentials for
-                        echo      '.\\Jnapikachowdary', and click OK.
-                        echo   3. Restart the Jenkins service.
+                        echo ERROR: Docker daemon is not accessible on this build agent.
+                        echo Please ensure Docker Desktop is running in your user session.
                         echo ========================================================
-                        exit /b 1
+                        exit /b %DOCKER_EC%
                     )
+                    echo ---------------------------------------------------
                     echo Docker daemon is accessible. Building container image...
+                    echo ---------------------------------------------------
                     docker build -t ${env.IMAGE_NAME}:${env.IMAGE_TAG} -t ${env.IMAGE_NAME}:latest .
                     echo ---------------------------------------------------
                     echo Successfully built Docker images:
