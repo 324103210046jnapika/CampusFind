@@ -17,6 +17,7 @@ pipeline {
         M2_HOME     = 'C:\\Users\\Jnapikachowdary\\Downloads\\apache-maven-3.9.16'
         DOCKER_BIN  = 'C:\\Program Files\\Docker\\Docker\\resources\\bin'
         PATH        = "${env.M2_HOME}\\bin;${env.JAVA_HOME}\\bin;${env.DOCKER_BIN};${env.PATH}"
+        MAVEN_OPTS  = '-Dmaven.repo.local=C:\\Users\\Jnapikachowdary\\.m2\\repository'
         IMAGE_NAME  = 'campusfind'
         IMAGE_TAG   = "${env.BUILD_NUMBER ?: 'latest'}"
     }
@@ -24,11 +25,23 @@ pipeline {
     stages {
         // -----------------------------------------------------------------
         // Stage 1: Checkout Source Code
+        // Supports both 'Pipeline script from SCM' and inline Pipeline script
         // -----------------------------------------------------------------
         stage('Checkout') {
             steps {
                 echo '=== Stage 1: Checking out source code ==='
-                checkout scm
+                script {
+                    if (scm && scm.class.name != 'hudson.scm.NullSCM') {
+                        checkout scm
+                    } else {
+                        echo 'SCM not configured at job level; checking out local repository at D:\\CampusFind...'
+                        checkout([
+                            $class: 'GitSCM',
+                            branches: [[name: '*/master']],
+                            userRemoteConfigs: [[url: 'D:\\CampusFind']]
+                        ])
+                    }
+                }
             }
         }
 
@@ -44,6 +57,9 @@ pipeline {
                     echo Node Name: %COMPUTERNAME%
                     echo Executing User: %USERNAME%
                     echo Workspace: %WORKSPACE%
+                    echo ---------------------------------------------------
+                    echo Configuring Git safe.directory...
+                    git config --global --add safe.directory *
                     echo ---------------------------------------------------
                     echo [Java Version]
                     java -version
@@ -105,25 +121,23 @@ pipeline {
                         echo ========================================================
                         echo ERROR: Jenkins cannot communicate with Docker daemon!
                         echo Root Cause:
-                        echo   Jenkins is running as Windows Service 'LocalSystem' (Session 0),
-                        echo   while Docker Desktop is running in user desktop session (Session 1).
+                        echo   Jenkins is running under Windows Service 'LocalSystem' (Session 0),
+                        echo   which cannot access Docker Desktop's user-session pipe (Session 1).
                         echo.
-                        echo Solution 1 (Recommended):
-                        echo   Change Jenkins service Log On to your user account:
-                        echo   services.msc -> Jenkins -> Properties -> Log On -> This account
-                        echo.
-                        echo Solution 2:
-                        echo   In Docker Desktop Settings -> General:
-                        echo   Check 'Expose daemon on tcp://localhost:2375 without TLS'
-                        echo   and set DOCKER_HOST=tcp://127.0.0.1:2375 in Jenkinsfile environment.
+                        echo Required Fix:
+                        echo   Configure Jenkins service to Log On as 'Jnapikachowdary':
+                        echo   1. Open services.msc -> Right click 'Jenkins' -> Properties.
+                        echo   2. On 'Log On' tab, select 'This account', enter credentials for
+                        echo      '.\\Jnapikachowdary', and click OK.
+                        echo   3. Restart the Jenkins service.
                         echo ========================================================
                         exit /b 1
                     )
                     echo Docker daemon is accessible. Building container image...
-                    docker build -t %IMAGE_NAME%:%IMAGE_TAG% -t %IMAGE_NAME%:latest .
+                    docker build -t ${env.IMAGE_NAME}:${env.IMAGE_TAG} -t ${env.IMAGE_NAME}:latest .
                     echo ---------------------------------------------------
                     echo Successfully built Docker images:
-                    docker images %IMAGE_NAME%
+                    docker images ${env.IMAGE_NAME}
                     echo ---------------------------------------------------
                 """
             }
