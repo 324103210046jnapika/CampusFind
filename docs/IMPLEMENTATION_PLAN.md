@@ -143,19 +143,19 @@ D:\CampusFind\
                                            |
                                            v
 +---------------------------------------------------------------------------------------+
-| PHASE 5: Containerization (Dockerfile & Docker Compose) (ARTIFACTS COMPLETED)         |
+| PHASE 5: Containerization (Dockerfile & Docker Compose) (COMPLETED & VERIFIED)        |
 | - Multi-stage Dockerfile (Eclipse Temurin 21 JRE, unprivileged non-root user)         |
 | - docker-compose.yml with PostgreSQL 16 on port 5433 & CampusFind on 8085             |
-| - Persistent volume storage and health checks configured                              |
-| - Docker installation verification: Stopped before container build (Docker missing)   |
+| - Persistent volume storage and health checks verified UP (/actuator/health)           |
 +---------------------------------------------------------------------------------------+
                                            |
                                            v
 +---------------------------------------------------------------------------------------+
-| PHASE 6: Continuous Integration with Jenkins                                          |
-| - Create declarative Jenkinsfile (Checkout, Build, Test, Package, Docker, Archive)   |
-| - Configure pipeline job in local Jenkins (port 8081)                                 |
-| - Verify automated pipeline execution and test report publishing                      |
+| PHASE 6: Continuous Integration with Jenkins (ARTIFACTS & CONFIGURATION READY)        |
+| - Declarative Jenkinsfile (Checkout, Verify, Compile, 61 Tests, Package, Docker)      |
+| - Environment mapping for Windows Jenkins (JAVA_HOME, M2_HOME, DOCKER_BIN)             |
+| - Automated Quality Gate: Pipeline aborts on test failure, JUnit report publishing     |
+| - Service Logon / Docker daemon cross-session resolution documented                   |
 +---------------------------------------------------------------------------------------+
                                            |
                                            v
