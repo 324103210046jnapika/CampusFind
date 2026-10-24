@@ -7,6 +7,7 @@ pipeline {
     agent any
 
     options {
+        skipDefaultCheckout()
         timeout(time: 30, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '10'))
         disableConcurrentBuilds()
@@ -24,22 +25,41 @@ pipeline {
 
     stages {
         // -----------------------------------------------------------------
-        // Stage 1: Checkout Source Code
-        // Supports both 'Pipeline script from SCM' and inline Pipeline script
+        // Stage 1: Checkout / Synchronize Source Code
+        // Uses skipDefaultCheckout to prevent Jenkins GitSCM ALLOW_LOCAL_CHECKOUT error
         // -----------------------------------------------------------------
         stage('Checkout') {
             steps {
-                echo '=== Stage 1: Checking out source code ==='
+                echo '=== Stage 1: Checking out / Synchronizing source code ==='
                 script {
+                    def hasRemoteScm = false
                     if (scm && scm.class.name != 'hudson.scm.NullSCM') {
-                        checkout scm
-                    } else {
-                        echo 'SCM not configured at job level; checking out local repository at D:\\CampusFind...'
-                        checkout([
-                            $class: 'GitSCM',
-                            branches: [[name: '*/master']],
-                            userRemoteConfigs: [[url: 'D:\\CampusFind']]
-                        ])
+                        try {
+                            def scmUrl = scm.userRemoteConfigs[0].url
+                            if (scmUrl.startsWith('http://') || scmUrl.startsWith('https://') || scmUrl.startsWith('git@')) {
+                                hasRemoteScm = true
+                                echo "Checking out from remote repository: ${scmUrl}"
+                                checkout scm
+                            }
+                        } catch (Exception ignored) {
+                            hasRemoteScm = false
+                        }
+                    }
+
+                    if (!hasRemoteScm) {
+                        echo 'Local repository detected. Safely synchronizing workspace from D:\\CampusFind...'
+                        bat '''
+                            @echo off
+                            echo Syncing project files to Jenkins workspace: %WORKSPACE%
+                            robocopy "D:\\CampusFind" "%WORKSPACE%" /E /XD .git target .idea .vscode /NFL /NDL /NJH /NJS /nc /ns /np
+                            if %ERRORLEVEL% LEQ 7 (
+                                echo Project files synchronized successfully to workspace.
+                                exit /b 0
+                            ) else (
+                                echo Error during workspace synchronization: %ERRORLEVEL%
+                                exit /b %ERRORLEVEL%
+                            )
+                        '''
                     }
                 }
             }
@@ -57,9 +77,6 @@ pipeline {
                     echo Node Name: %COMPUTERNAME%
                     echo Executing User: %USERNAME%
                     echo Workspace: %WORKSPACE%
-                    echo ---------------------------------------------------
-                    echo Configuring Git safe.directory...
-                    git config --global --add safe.directory *
                     echo ---------------------------------------------------
                     echo [Java Version]
                     java -version
@@ -150,7 +167,17 @@ pipeline {
     post {
         always {
             echo '=== Post Action: Archiving JUnit test reports ==='
-            junit allowEmptyResults: true, testResults: 'target/surefire-reports/*.xml'
+            script {
+                try {
+                    if (fileExists('target/surefire-reports')) {
+                        junit allowEmptyResults: true, testResults: 'target/surefire-reports/*.xml'
+                    } else {
+                        echo 'No surefire test reports found to archive (tests stage was not reached).'
+                    }
+                } catch (Exception e) {
+                    echo "Skipping JUnit test report archiving: ${e.message}"
+                }
+            }
         }
         success {
             echo '======================================================='
