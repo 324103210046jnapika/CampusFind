@@ -4,7 +4,7 @@
 // =========================================================================
 
 pipeline {
-    agent any
+    agent { label 'docker-agent' }
 
     options {
         skipDefaultCheckout()
@@ -51,7 +51,7 @@ pipeline {
                         bat '''
                             @echo off
                             echo Syncing project files to Jenkins workspace: %WORKSPACE%
-                            robocopy "D:\\CampusFind" "%WORKSPACE%" /E /XD .git target .idea .vscode /NFL /NDL /NJH /NJS /nc /ns /np
+                            robocopy "D:\\CampusFind" "%WORKSPACE%" /E /XD .git target .idea .vscode agent-workdir /NFL /NDL /NJH /NJS /nc /ns /np
                             if %ERRORLEVEL% LEQ 7 (
                                 echo Project files synchronized successfully to workspace.
                                 exit /b 0
