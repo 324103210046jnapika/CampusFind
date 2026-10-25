@@ -8,6 +8,7 @@ public enum ItemStatus {
     REPORTED_FOUND("Reported Found", ReportType.FOUND),
     POTENTIALLY_FOUND("Potentially Found", ReportType.LOST),
     CLAIMED("Claimed (Under Verification)", ReportType.FOUND),
+    VERIFYING_OWNERSHIP("Verifying Ownership", null),
     RETURNED("Returned to Owner", null),
     CANCELLED("Report Cancelled", ReportType.LOST),
     UNCLAIMED_DISPOSED("Disposed / Donated", ReportType.FOUND);

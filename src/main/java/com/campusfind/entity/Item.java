@@ -98,6 +98,26 @@ public class Item {
     @Column(name = "date_event", nullable = false)
     private LocalDateTime dateEvent;
 
+    @Size(max = 50, message = "Primary color cannot exceed 50 characters")
+    @Column(name = "primary_color", length = 50)
+    private String primaryColor;
+
+    @Size(max = 100, message = "Brand cannot exceed 100 characters")
+    @Column(name = "brand", length = 100)
+    private String brand;
+
+    @Size(max = 500, message = "Distinguishing features cannot exceed 500 characters")
+    @Column(name = "distinguishing_features", length = 500)
+    private String distinguishingFeatures;
+
+    @Size(max = 200, message = "Specific location details cannot exceed 200 characters")
+    @Column(name = "specific_location_details", length = 200)
+    private String specificLocationDetails;
+
+    @Size(max = 255, message = "Image path cannot exceed 255 characters")
+    @Column(name = "image_path", length = 255)
+    private String imagePath;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -275,6 +295,46 @@ public class Item {
 
     public void setHistories(List<ItemHistory> histories) {
         this.histories = histories;
+    }
+
+    public String getPrimaryColor() {
+        return primaryColor;
+    }
+
+    public void setPrimaryColor(String primaryColor) {
+        this.primaryColor = primaryColor;
+    }
+
+    public String getBrand() {
+        return brand;
+    }
+
+    public void setBrand(String brand) {
+        this.brand = brand;
+    }
+
+    public String getDistinguishingFeatures() {
+        return distinguishingFeatures;
+    }
+
+    public void setDistinguishingFeatures(String distinguishingFeatures) {
+        this.distinguishingFeatures = distinguishingFeatures;
+    }
+
+    public String getSpecificLocationDetails() {
+        return specificLocationDetails;
+    }
+
+    public void setSpecificLocationDetails(String specificLocationDetails) {
+        this.specificLocationDetails = specificLocationDetails;
+    }
+
+    public String getImagePath() {
+        return imagePath;
+    }
+
+    public void setImagePath(String imagePath) {
+        this.imagePath = imagePath;
     }
 
     @Override

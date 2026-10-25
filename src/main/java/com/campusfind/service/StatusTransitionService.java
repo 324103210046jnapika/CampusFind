@@ -26,12 +26,20 @@ public class StatusTransitionService {
         // Lost item lifecycle transitions
         LOST_TRANSITIONS.put(ItemStatus.REPORTED_LOST, EnumSet.of(
                 ItemStatus.POTENTIALLY_FOUND,
+                ItemStatus.VERIFYING_OWNERSHIP,
                 ItemStatus.RETURNED,
                 ItemStatus.CANCELLED
         ));
         LOST_TRANSITIONS.put(ItemStatus.POTENTIALLY_FOUND, EnumSet.of(
+                ItemStatus.VERIFYING_OWNERSHIP,
                 ItemStatus.RETURNED,
                 ItemStatus.REPORTED_LOST,
+                ItemStatus.CANCELLED
+        ));
+        LOST_TRANSITIONS.put(ItemStatus.VERIFYING_OWNERSHIP, EnumSet.of(
+                ItemStatus.RETURNED,
+                ItemStatus.REPORTED_LOST,
+                ItemStatus.POTENTIALLY_FOUND,
                 ItemStatus.CANCELLED
         ));
         LOST_TRANSITIONS.put(ItemStatus.RETURNED, Collections.emptySet());
@@ -40,12 +48,19 @@ public class StatusTransitionService {
         // Found item lifecycle transitions
         FOUND_TRANSITIONS.put(ItemStatus.REPORTED_FOUND, EnumSet.of(
                 ItemStatus.CLAIMED,
+                ItemStatus.VERIFYING_OWNERSHIP,
                 ItemStatus.RETURNED,
                 ItemStatus.UNCLAIMED_DISPOSED
         ));
         FOUND_TRANSITIONS.put(ItemStatus.CLAIMED, EnumSet.of(
+                ItemStatus.VERIFYING_OWNERSHIP,
                 ItemStatus.RETURNED,
                 ItemStatus.REPORTED_FOUND
+        ));
+        FOUND_TRANSITIONS.put(ItemStatus.VERIFYING_OWNERSHIP, EnumSet.of(
+                ItemStatus.RETURNED,
+                ItemStatus.REPORTED_FOUND,
+                ItemStatus.CLAIMED
         ));
         FOUND_TRANSITIONS.put(ItemStatus.RETURNED, Collections.emptySet());
         FOUND_TRANSITIONS.put(ItemStatus.UNCLAIMED_DISPOSED, Collections.emptySet());

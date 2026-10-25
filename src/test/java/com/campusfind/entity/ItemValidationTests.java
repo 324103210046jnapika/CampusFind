@@ -125,4 +125,62 @@ class ItemValidationTests {
         assertThat(violations).hasSize(1);
         assertThat(violations.iterator().next().getMessage()).contains("cannot be in the future");
     }
+
+    @Test
+    @DisplayName("Valid item with populated evidence fields passes validation")
+    void validItemWithEvidenceFieldsPassesValidation() {
+        Item item = createValidItem();
+        item.setBrand("Apple");
+        item.setPrimaryColor("Space Gray");
+        item.setDistinguishingFeatures("Small scratch near the charging port, red anime sticker on back");
+        item.setSpecificLocationDetails("Row 4, Desktop workstation #12");
+        item.setImagePath("photos/test-image.jpg");
+
+        Set<ConstraintViolation<Item>> violations = validator.validate(item);
+        assertThat(violations).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Overly long brand fails validation")
+    void overlyLongBrandFailsValidation() {
+        Item item = createValidItem();
+        item.setBrand("B".repeat(101));
+
+        Set<ConstraintViolation<Item>> violations = validator.validate(item);
+        assertThat(violations).hasSize(1);
+        assertThat(violations.iterator().next().getMessage()).contains("Brand cannot exceed 100 characters");
+    }
+
+    @Test
+    @DisplayName("Overly long primary color fails validation")
+    void overlyLongPrimaryColorFailsValidation() {
+        Item item = createValidItem();
+        item.setPrimaryColor("C".repeat(51));
+
+        Set<ConstraintViolation<Item>> violations = validator.validate(item);
+        assertThat(violations).hasSize(1);
+        assertThat(violations.iterator().next().getMessage()).contains("Primary color cannot exceed 50 characters");
+    }
+
+    @Test
+    @DisplayName("Overly long distinguishing features fails validation")
+    void overlyLongDistinguishingFeaturesFailsValidation() {
+        Item item = createValidItem();
+        item.setDistinguishingFeatures("D".repeat(501));
+
+        Set<ConstraintViolation<Item>> violations = validator.validate(item);
+        assertThat(violations).hasSize(1);
+        assertThat(violations.iterator().next().getMessage()).contains("Distinguishing features cannot exceed 500 characters");
+    }
+
+    @Test
+    @DisplayName("Overly long specific location details fails validation")
+    void overlyLongSpecificLocationDetailsFailsValidation() {
+        Item item = createValidItem();
+        item.setSpecificLocationDetails("L".repeat(201));
+
+        Set<ConstraintViolation<Item>> violations = validator.validate(item);
+        assertThat(violations).hasSize(1);
+        assertThat(violations.iterator().next().getMessage()).contains("Specific location details cannot exceed 200 characters");
+    }
 }

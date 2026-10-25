@@ -80,3 +80,6 @@ ehthumbs.db
 postgres-data/
 pgdata/
 h2-data/
+
+# Jenkins Inbound Agent Working Directory
+agent-workdir/

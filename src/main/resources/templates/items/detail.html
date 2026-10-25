@@ -43,6 +43,7 @@
                             <span th:case="'REPORTED_FOUND'" class="badge bg-info text-dark">Reported Found</span>
                             <span th:case="'POTENTIALLY_FOUND'" class="badge bg-primary">Potentially Found</span>
                             <span th:case="'CLAIMED'" class="badge bg-primary">Claimed (Verifying)</span>
+                            <span th:case="'VERIFYING_OWNERSHIP'" class="badge bg-info text-dark">Verifying Ownership</span>
                             <span th:case="'RETURNED'" class="badge bg-success">Returned to Owner</span>
                             <span th:case="'CANCELLED'" class="badge bg-secondary">Report Cancelled</span>
                             <span th:case="'UNCLAIMED_DISPOSED'" class="badge bg-dark">Disposed / Donated</span>
@@ -68,31 +69,75 @@
                 </div>
             </div>
 
-            <!-- Key Details Grid -->
-            <div class="row g-3 py-3 border-top border-bottom bg-light rounded-3 mb-4 p-2">
-                <div class="col-6 col-md-3">
-                    <span class="text-muted small d-block">Category</span>
-                    <span class="fw-semibold text-dark" th:text="${item.category.displayName}">Electronics</span>
+            <!-- Item Photo and Evidence Row -->
+            <div class="row g-4 mb-4">
+                <div th:if="${item.imagePath != null and !item.imagePath.isEmpty()}" class="col-md-4 text-center">
+                    <div class="p-2 border rounded bg-light">
+                        <img th:src="@{/items/{id}/photo(id=${item.id})}"
+                             class="img-fluid rounded shadow-sm"
+                             style="max-height: 220px; object-fit: contain;"
+                             alt="Item Photo Evidence">
+                        <div class="small text-muted mt-2">
+                            <i class="bi bi-image me-1"></i>Verified Photo Evidence
+                        </div>
+                    </div>
                 </div>
-                <div class="col-6 col-md-3">
-                    <span class="text-muted small d-block">Campus Location</span>
-                    <span class="fw-semibold text-dark" th:text="${item.location}">CSE Lab 3</span>
-                </div>
-                <div class="col-6 col-md-3">
-                    <span class="text-muted small d-block">Incident Timestamp</span>
-                    <span class="fw-semibold text-dark" th:text="${#temporals.format(item.dateEvent, 'dd MMM yyyy, HH:mm')}">Date</span>
-                </div>
-                <div class="col-6 col-md-3">
-                    <span class="text-muted small d-block">Reporter / Officer</span>
-                    <span class="fw-semibold text-dark" th:text="${item.reporterName}">Reporter</span>
+
+                <div th:class="${item.imagePath != null and !item.imagePath.isEmpty()} ? 'col-md-8' : 'col-12'">
+                    <!-- Key Details Grid -->
+                    <div class="row g-3 py-3 border bg-light rounded-3 mb-3 p-2">
+                        <div class="col-6 col-md-3">
+                            <span class="text-muted small d-block">Category</span>
+                            <span class="fw-semibold text-dark" th:text="${item.category.displayName}">Electronics</span>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <span class="text-muted small d-block">Campus Location</span>
+                            <span class="fw-semibold text-dark" th:text="${item.location}">CSE Lab 3</span>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <span class="text-muted small d-block">Incident Timestamp</span>
+                            <span class="fw-semibold text-dark" th:text="${#temporals.format(item.dateEvent, 'dd MMM yyyy, HH:mm')}">Date</span>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <span class="text-muted small d-block">Reporter / Officer</span>
+                            <span class="fw-semibold text-dark" th:text="${item.reporterName}">Reporter</span>
+                        </div>
+                    </div>
+
+                    <!-- Physical Evidence Grid (Brand, Color, Location Details) -->
+                    <div class="row g-3 py-2 border rounded-3 bg-white mb-2 p-2"
+                         th:if="${(item.brand != null and !item.brand.isEmpty()) or (item.primaryColor != null and !item.primaryColor.isEmpty()) or (item.specificLocationDetails != null and !item.specificLocationDetails.isEmpty())}">
+                        <div class="col-6 col-md-4" th:if="${item.brand != null and !item.brand.isEmpty()}">
+                            <span class="text-muted small d-block">Brand / Make</span>
+                            <span class="fw-semibold text-dark" th:text="${item.brand}">Apple</span>
+                        </div>
+                        <div class="col-6 col-md-4" th:if="${item.primaryColor != null and !item.primaryColor.isEmpty()}">
+                            <span class="text-muted small d-block">Primary Color</span>
+                            <span class="fw-semibold text-dark" th:text="${item.primaryColor}">Silver</span>
+                        </div>
+                        <div class="col-12 col-md-4" th:if="${item.specificLocationDetails != null and !item.specificLocationDetails.isEmpty()}">
+                            <span class="text-muted small d-block">Micro-Location Spot</span>
+                            <span class="fw-semibold text-dark" th:text="${item.specificLocationDetails}">Desk Row 3</span>
+                        </div>
+                    </div>
                 </div>
             </div>
 
             <!-- Description -->
-            <div class="mb-4">
+            <div class="mb-3">
                 <h6 class="fw-bold text-dark mb-2"><i class="bi bi-card-text text-primary me-2"></i>Item Description</h6>
                 <div class="p-3 bg-light rounded-2 border text-dark" style="white-space: pre-line;" th:text="${item.description}">
                     Description goes here...
+                </div>
+            </div>
+
+            <!-- Distinguishing Features -->
+            <div class="mb-4" th:if="${item.distinguishingFeatures != null and !item.distinguishingFeatures.isEmpty()}">
+                <h6 class="fw-bold text-dark mb-2">
+                    <i class="bi bi-fingerprint text-success me-2"></i>Distinguishing Features &amp; Marks
+                </h6>
+                <div class="p-3 bg-light rounded-2 border text-dark" style="white-space: pre-line;" th:text="${item.distinguishingFeatures}">
+                    Features...
                 </div>
             </div>
 
@@ -111,11 +156,55 @@
         </div>
     </div>
 
+    <!-- Advisory Possible Match Suggestions -->
+    <div class="card border-0 shadow-sm rounded-3 bg-white mb-4" th:if="${matches != null and !matches.isEmpty()}">
+        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+            <h5 class="card-title fw-bold mb-0">
+                <i class="bi bi-lightning-charge text-warning me-2"></i>Explainable Possible-Match Suggestions
+            </h5>
+            <span class="badge bg-warning text-dark border">Purely Advisory &bull; No Auto-Update</span>
+        </div>
+        <div class="card-body p-4">
+            <p class="text-muted small mb-3">
+                The recovery matching engine identified potential correlation candidates in opposite report status based on category compatibility, incident timestamp proximity, location overlap, brand, and color.
+            </p>
+            <div class="list-group list-group-flush border rounded-3">
+                <div th:each="m : ${matches}" class="list-group-item p-3">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <div>
+                            <span th:if="${m.isHighConfidence()}" class="badge bg-success me-2" th:text="${m.scorePercentage} + '% High Confidence'">90% Match</span>
+                            <span th:if="${m.isMediumConfidence()}" class="badge bg-warning text-dark me-2" th:text="${m.scorePercentage} + '% Medium Confidence'">60% Match</span>
+                            <span th:if="${!m.isHighConfidence() and !m.isMediumConfidence()}" class="badge bg-secondary me-2" th:text="${m.scorePercentage} + '% Low Confidence'">40% Match</span>
+                            <a th:href="@{/items/{id}(id=${m.candidateItem.id})}" class="fw-bold text-decoration-none text-dark" th:text="${m.candidateItem.title}">
+                                Candidate Item Title
+                            </a>
+                            <span class="badge bg-light text-dark border ms-2" th:text="'Ticket #' + ${m.candidateItem.id}">#2</span>
+                        </div>
+                        <a th:href="@{/items/{id}(id=${m.candidateItem.id})}" class="btn btn-outline-primary btn-sm">
+                            <i class="bi bi-eye me-1"></i> Inspect Candidate
+                        </a>
+                    </div>
+                    <div class="small text-muted mb-2">
+                        <span><i class="bi bi-geo-alt me-1"></i><span th:text="${m.candidateItem.location}">Location</span></span> &bull;
+                        <span><i class="bi bi-calendar me-1"></i><span th:text="${#temporals.format(m.candidateItem.dateEvent, 'dd MMM, HH:mm')}">Date</span></span>
+                    </div>
+                    <!-- Explanation bullet points -->
+                    <div class="bg-light p-2 rounded small">
+                        <strong class="d-block text-secondary mb-1">Correlation Rationale:</strong>
+                        <ul class="mb-0 ps-3">
+                            <li th:each="reason : ${m.matchReasons}" th:text="${reason}">Reason bullet</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Status Transition Action Panel -->
     <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
         <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
             <h5 class="card-title fw-bold mb-0">
-                <i class="bi bi-arrow-repeat text-primary me-2"></i>Manage Item Lifecycle Status
+                <i class="bi bi-arrow-repeat text-primary me-2"></i>Manage Item Lifecycle &amp; Verification
             </h5>
             <span class="badge bg-light text-dark border">State Machine Enforced</span>
         </div>
@@ -125,7 +214,7 @@
                 <i class="bi bi-check-circle-fill text-success fs-4 me-3"></i>
                 <div>
                     <h6 class="fw-bold mb-0">Lifecycle Concluded</h6>
-                    <span>This item is in a terminal status (<strong th:text="${item.status.displayName}">Returned</strong>). No further status modifications are permitted by the campus management policy.</span>
+                    <span>This item is in a terminal status (<strong th:text="${item.status.displayName}">Returned</strong>). No further status modifications are permitted by campus policy.</span>
                 </div>
             </div>
 
@@ -137,7 +226,7 @@
 
                 <form th:action="@{/items/{id}/status(id=${item.id})}" th:object="${statusForm}" method="post" class="row g-3">
                     <!-- Target Status -->
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label for="newStatus" class="form-label fw-semibold small">Advance to Status <span class="text-danger">*</span></label>
                         <select id="newStatus" th:field="*{newStatus}" class="form-select" required>
                             <option value="">Select Next Status...</option>
@@ -147,15 +236,27 @@
                         </select>
                     </div>
 
+                    <!-- Verification Proof Type (Optional / For Verifying or Returning) -->
+                    <div class="col-md-3">
+                        <label for="verificationProofType" class="form-label fw-semibold small">Verification Proof Method</label>
+                        <select id="verificationProofType" th:field="*{verificationProofType}" class="form-select">
+                            <option value="">Not Applicable / General Update</option>
+                            <option value="Student ID + Screen Passcode">Student ID + Screen Passcode</option>
+                            <option value="Serial Number / Invoice Match">Serial Number / Invoice Match</option>
+                            <option value="Unique Physical Mark / Sticker">Unique Physical Mark / Sticker</option>
+                            <option value="Direct Staff Handover Witnessed">Direct Staff Handover Witnessed</option>
+                        </select>
+                    </div>
+
                     <!-- Operator Name -->
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label for="changedBy" class="form-label fw-semibold small">Operator / Staff Name <span class="text-danger">*</span></label>
                         <input type="text" id="changedBy" th:field="*{changedBy}" class="form-control"
-                               placeholder="e.g. Officer Raman or Admin" required>
+                               placeholder="e.g. Officer Raman" required>
                     </div>
 
                     <!-- Remarks -->
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label for="remarks" class="form-label fw-semibold small">Audit Notes / Remarks</label>
                         <input type="text" id="remarks" th:field="*{remarks}" class="form-control"
                                placeholder="e.g. Claimant provided college ID card">
@@ -204,6 +305,7 @@
                             <span th:case="'REPORTED_FOUND'" class="badge bg-info text-dark">Reported Found</span>
                             <span th:case="'POTENTIALLY_FOUND'" class="badge bg-primary">Potentially Found</span>
                             <span th:case="'CLAIMED'" class="badge bg-primary">Claimed</span>
+                            <span th:case="'VERIFYING_OWNERSHIP'" class="badge bg-info text-dark">Verifying Ownership</span>
                             <span th:case="'RETURNED'" class="badge bg-success">Returned</span>
                             <span th:case="'CANCELLED'" class="badge bg-secondary">Cancelled</span>
                             <span th:case="'UNCLAIMED_DISPOSED'" class="badge bg-dark">Disposed</span>

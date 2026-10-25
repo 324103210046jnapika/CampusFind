@@ -15,7 +15,7 @@
 <div th:replace="~{layout/navbar :: navbar}"></div>
 <div th:replace="~{layout/navbar :: alerts}"></div>
 
-<main class="container my-4" style="max-width: 800px;">
+<main class="container my-4" style="max-width: 860px;">
     <!-- Breadcrumb -->
     <nav aria-label="breadcrumb" class="mb-3">
         <ol class="breadcrumb">
@@ -31,11 +31,20 @@
                 <i class="bi bi-box-seam text-success me-2"></i>Register a Found Item
             </h4>
             <p class="text-muted small mb-0 mt-1">
-                Help return a found item to its rightful owner by recording where it was discovered and where it is currently stored.
+                Help return a found item to its rightful owner by recording physical evidence, where it was discovered, and where it is currently stored.
             </p>
         </div>
         <div class="card-body p-4">
-            <form th:action="@{/items/report/found}" th:object="${itemForm}" method="post" novalidate>
+            <form th:action="@{/items/report/found}" th:object="${itemForm}" method="post" enctype="multipart/form-data" novalidate>
+                
+                <!-- Section 1: Core Identification -->
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <h6 class="fw-bold text-dark mb-0">
+                        <i class="bi bi-card-checklist text-primary me-2"></i>1. Core Item Details
+                    </h6>
+                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Required</span>
+                </div>
+
                 <!-- Title -->
                 <div class="mb-3">
                     <label for="title" class="form-label fw-semibold">Item Title / Name <span class="text-danger">*</span></label>
@@ -97,41 +106,116 @@
                     <div class="invalid-feedback" th:if="${#fields.hasErrors('description')}" th:errors="*{description}">Description error</div>
                 </div>
 
+                <!-- Section 2: Physical Evidence & Characteristics (Optional) -->
                 <hr class="my-4 text-muted">
-                <h6 class="fw-bold text-dark mb-3"><i class="bi bi-person-check text-success me-2"></i>Finder / Custodian Details</h6>
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <h6 class="fw-bold text-dark mb-0">
+                        <i class="bi bi-shield-check text-success me-2"></i>2. Physical Evidence &amp; Visual Verification
+                    </h6>
+                    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Optional but recommended</span>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <!-- Brand -->
+                    <div class="col-md-6">
+                        <label for="brand" class="form-label fw-semibold">Brand / Manufacturer</label>
+                        <input type="text" id="brand" th:field="*{brand}" class="form-control"
+                               th:classappend="${#fields.hasErrors('brand')} ? 'is-invalid'"
+                               placeholder="e.g. Fastrack, HP, Boat, Titan">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('brand')}" th:errors="*{brand}">Brand error</div>
+                    </div>
+
+                    <!-- Primary Color -->
+                    <div class="col-md-6">
+                        <label for="primaryColor" class="form-label fw-semibold">Primary Color / Exterior Finish</label>
+                        <input type="text" id="primaryColor" th:field="*{primaryColor}" class="form-control"
+                               th:classappend="${#fields.hasErrors('primaryColor')} ? 'is-invalid'"
+                               placeholder="e.g. Black, Red, Silver, Rose Gold">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('primaryColor')}" th:errors="*{primaryColor}">Color error</div>
+                    </div>
+                </div>
+
+                <!-- Specific Location Details -->
+                <div class="mb-3">
+                    <label for="specificLocationDetails" class="form-label fw-semibold">Exact Spot Where Item Was Found</label>
+                    <input type="text" id="specificLocationDetails" th:field="*{specificLocationDetails}" class="form-control"
+                           th:classappend="${#fields.hasErrors('specificLocationDetails')} ? 'is-invalid'"
+                           placeholder="e.g. Underneath bench row 2, Left on table next to water dispenser">
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('specificLocationDetails')}" th:errors="*{specificLocationDetails}">Location detail error</div>
+                </div>
+
+                <!-- Distinguishing Features -->
+                <div class="mb-3">
+                    <label for="distinguishingFeatures" class="form-label fw-semibold">Distinguishing Features &amp; Condition</label>
+                    <textarea id="distinguishingFeatures" th:field="*{distinguishingFeatures}" class="form-control" rows="2"
+                              th:classappend="${#fields.hasErrors('distinguishingFeatures')} ? 'is-invalid'"
+                              placeholder="e.g. Cracked screen protector, anime keychain attached, blue lanyard"></textarea>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('distinguishingFeatures')}" th:errors="*{distinguishingFeatures}">Features error</div>
+                </div>
+
+                <!-- Photo Upload -->
+                <div class="mb-3">
+                    <label for="photo" class="form-label fw-semibold">Optional Photo of Found Item</label>
+                    <input type="file" id="photo" name="photo" class="form-control"
+                           th:classappend="${#fields.hasErrors('photo')} ? 'is-invalid'"
+                           accept="image/jpeg,image/png">
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('photo')}" th:errors="*{photo}">Photo error</div>
+                    <div class="form-text">
+                        Accepted formats: JPEG, PNG. Maximum file size: 5MB. Photo upload is completely optional.
+                    </div>
+                    <div class="alert alert-light border small text-muted mt-2 mb-0 py-2">
+                        <i class="bi bi-shield-lock me-1 text-primary"></i>
+                        <strong>Privacy Notice:</strong> Do not upload photos revealing student IDs, sensitive document details, or readable financial instruments.
+                    </div>
+                </div>
+
+                <!-- Section 3: Finder / Submitter Information -->
+                <hr class="my-4 text-muted">
+                <h6 class="fw-bold text-dark mb-3">
+                    <i class="bi bi-person-badge text-primary me-2"></i>3. Finder / Submitter Information
+                </h6>
 
                 <div class="row g-3 mb-3">
                     <!-- Reporter Name -->
-                    <div class="col-md-6">
-                        <label for="reporterName" class="form-label fw-semibold">Finder / Officer Name <span class="text-danger">*</span></label>
+                    <div class="col-md-4">
+                        <label for="reporterName" class="form-label fw-semibold">Your Full Name <span class="text-danger">*</span></label>
                         <input type="text" id="reporterName" th:field="*{reporterName}" class="form-control"
                                th:classappend="${#fields.hasErrors('reporterName')} ? 'is-invalid'"
-                               placeholder="e.g. Officer Raman or Student Ankit" required>
+                               placeholder="e.g. Officer P. Rao" required>
                         <div class="invalid-feedback" th:if="${#fields.hasErrors('reporterName')}" th:errors="*{reporterName}">Name error</div>
                     </div>
 
                     <!-- Reporter Email -->
-                    <div class="col-md-6">
-                        <label for="reporterEmail" class="form-label fw-semibold">Contact Email (Optional)</label>
+                    <div class="col-md-4">
+                        <label for="reporterEmail" class="form-label fw-semibold">College Email</label>
                         <input type="email" id="reporterEmail" th:field="*{reporterEmail}" class="form-control"
                                th:classappend="${#fields.hasErrors('reporterEmail')} ? 'is-invalid'"
                                placeholder="e.g. security@college.edu">
                         <div class="invalid-feedback" th:if="${#fields.hasErrors('reporterEmail')}" th:errors="*{reporterEmail}">Email error</div>
                     </div>
+
+                    <!-- Reporter Phone -->
+                    <div class="col-md-4">
+                        <label for="reporterPhone" class="form-label fw-semibold">Contact Phone</label>
+                        <input type="tel" id="reporterPhone" th:field="*{reporterPhone}" class="form-control"
+                               th:classappend="${#fields.hasErrors('reporterPhone')} ? 'is-invalid'"
+                               placeholder="e.g. 9876543210">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('reporterPhone')}" th:errors="*{reporterPhone}">Phone error</div>
+                    </div>
                 </div>
 
                 <!-- Initial Remarks -->
                 <div class="mb-4">
-                    <label for="initialRemarks" class="form-label fw-semibold">Initial Intake Remarks</label>
+                    <label for="initialRemarks" class="form-label fw-semibold">Custody Logging Remarks</label>
                     <input type="text" id="initialRemarks" th:field="*{initialRemarks}" class="form-control"
-                           placeholder="e.g. Handed over to security desk by cleaning staff">
+                           placeholder="e.g. Handed over to security desk by student attending lab batch 2">
                 </div>
 
                 <!-- Action Buttons -->
                 <div class="d-flex justify-content-end gap-2 pt-2 border-top">
                     <a th:href="@{/}" class="btn btn-outline-secondary">Cancel</a>
                     <button type="submit" class="btn btn-success fw-bold px-4">
-                        <i class="bi bi-check-lg me-1"></i> Register Found Item
+                        <i class="bi bi-check2-circle me-1"></i> Register Found Item
                     </button>
                 </div>
             </form>

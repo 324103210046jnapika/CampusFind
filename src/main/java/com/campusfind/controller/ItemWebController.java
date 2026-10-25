@@ -2,18 +2,25 @@ package com.campusfind.controller;
 
 import com.campusfind.dto.ItemReportForm;
 import com.campusfind.dto.ItemStatusUpdateForm;
+import com.campusfind.dto.MatchSuggestion;
 import com.campusfind.entity.Item;
 import com.campusfind.entity.ItemHistory;
 import com.campusfind.enums.ItemCategory;
 import com.campusfind.enums.ItemStatus;
 import com.campusfind.enums.ReportType;
 import com.campusfind.exception.InvalidStatusTransitionException;
+import com.campusfind.service.ImageStorageService;
+import com.campusfind.service.ItemMatchingService;
 import com.campusfind.service.ItemService;
 import com.campusfind.service.StatusTransitionService;
 import jakarta.validation.Valid;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -25,12 +32,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Controller managing catalog browsing, multi-criteria filtering, item reporting forms,
- * detail views, and lifecycle status transition submissions.
+ * detail views, photo streaming, match suggestions, and lifecycle status transition submissions.
  */
 @Controller
 @RequestMapping("/items")
@@ -38,11 +47,17 @@ public class ItemWebController {
 
     private final ItemService itemService;
     private final StatusTransitionService statusTransitionService;
+    private final ImageStorageService imageStorageService;
+    private final ItemMatchingService itemMatchingService;
 
     public ItemWebController(ItemService itemService,
-                             StatusTransitionService statusTransitionService) {
+                             StatusTransitionService statusTransitionService,
+                             ImageStorageService imageStorageService,
+                             ItemMatchingService itemMatchingService) {
         this.itemService = itemService;
         this.statusTransitionService = statusTransitionService;
+        this.imageStorageService = imageStorageService;
+        this.itemMatchingService = itemMatchingService;
     }
 
     @GetMapping
@@ -90,12 +105,25 @@ public class ItemWebController {
                                        Model model) {
         form.setReportType(ReportType.LOST);
 
+        String imagePath = null;
+        if (form.getPhoto() != null && !form.getPhoto().isEmpty()) {
+            try {
+                imagePath = imageStorageService.storeImage(form.getPhoto());
+            } catch (IllegalArgumentException ex) {
+                bindingResult.rejectValue("photo", "invalid.photo", ex.getMessage());
+            } catch (IOException ex) {
+                bindingResult.rejectValue("photo", "upload.failed", "Failed to store image: " + ex.getMessage());
+            }
+        }
+
         if (bindingResult.hasErrors()) {
             model.addAttribute("categories", ItemCategory.values());
             return "items/report-lost";
         }
 
-        Item savedItem = itemService.reportItem(form.toEntity(), form.getInitialRemarks());
+        Item item = form.toEntity();
+        item.setImagePath(imagePath);
+        Item savedItem = itemService.reportItem(item, form.getInitialRemarks());
         redirectAttributes.addFlashAttribute("successMessage",
                 "Lost item successfully reported! Reference Ticket #" + savedItem.getId());
         return "redirect:/items/" + savedItem.getId();
@@ -117,12 +145,25 @@ public class ItemWebController {
                                         Model model) {
         form.setReportType(ReportType.FOUND);
 
+        String imagePath = null;
+        if (form.getPhoto() != null && !form.getPhoto().isEmpty()) {
+            try {
+                imagePath = imageStorageService.storeImage(form.getPhoto());
+            } catch (IllegalArgumentException ex) {
+                bindingResult.rejectValue("photo", "invalid.photo", ex.getMessage());
+            } catch (IOException ex) {
+                bindingResult.rejectValue("photo", "upload.failed", "Failed to store image: " + ex.getMessage());
+            }
+        }
+
         if (bindingResult.hasErrors()) {
             model.addAttribute("categories", ItemCategory.values());
             return "items/report-found";
         }
 
-        Item savedItem = itemService.reportItem(form.toEntity(), form.getInitialRemarks());
+        Item item = form.toEntity();
+        item.setImagePath(imagePath);
+        Item savedItem = itemService.reportItem(item, form.getInitialRemarks());
         redirectAttributes.addFlashAttribute("successMessage",
                 "Found item successfully registered! Reference Ticket #" + savedItem.getId());
         return "redirect:/items/" + savedItem.getId();
@@ -135,10 +176,12 @@ public class ItemWebController {
         Set<ItemStatus> allowedTransitions = statusTransitionService.getAllowedTargetStatuses(
                 item.getReportType(), item.getStatus()
         );
+        List<MatchSuggestion> matches = itemMatchingService.findMatchesForItem(item);
 
         model.addAttribute("item", item);
         model.addAttribute("histories", histories);
         model.addAttribute("allowedTransitions", allowedTransitions);
+        model.addAttribute("matches", matches);
 
         if (!model.containsAttribute("statusForm")) {
             model.addAttribute("statusForm", new ItemStatusUpdateForm());
@@ -161,7 +204,15 @@ public class ItemWebController {
         }
 
         try {
-            itemService.updateItemStatus(id, form.getNewStatus(), form.getRemarks(), form.getChangedBy());
+            String finalRemarks = form.getRemarks();
+            if (form.getVerificationProofType() != null && !form.getVerificationProofType().isBlank()) {
+                String proofPrefix = "[Proof Verified: " + form.getVerificationProofType().trim() + "] ";
+                finalRemarks = (finalRemarks != null && !finalRemarks.isBlank())
+                        ? proofPrefix + finalRemarks.trim()
+                        : proofPrefix.trim();
+            }
+
+            itemService.updateItemStatus(id, form.getNewStatus(), finalRemarks, form.getChangedBy());
             redirectAttributes.addFlashAttribute("successMessage",
                     "Item status updated successfully to " + form.getNewStatus().getDisplayName());
         } catch (InvalidStatusTransitionException ex) {
@@ -169,5 +220,26 @@ public class ItemWebController {
         }
 
         return "redirect:/items/" + id;
+    }
+
+    @GetMapping("/{id}/photo")
+    public ResponseEntity<Resource> getItemPhoto(@PathVariable Long id) {
+        Item item = itemService.getItemById(id);
+        if (item.getImagePath() == null || item.getImagePath().isBlank()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        try {
+            Resource resource = imageStorageService.loadAsResource(item.getImagePath());
+            String contentType = imageStorageService.getContentType(item.getImagePath());
+
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_TYPE, contentType)
+                    .header("X-Content-Type-Options", "nosniff")
+                    .cacheControl(CacheControl.maxAge(1, TimeUnit.HOURS).cachePrivate())
+                    .body(resource);
+        } catch (IOException | SecurityException e) {
+            return ResponseEntity.notFound().build();
+        }
     }
 }

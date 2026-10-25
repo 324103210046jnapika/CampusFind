@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Size;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
 
@@ -32,6 +33,21 @@ public class ItemReportForm {
     @NotBlank(message = "Incident location is required")
     @Size(max = 200, message = "Location cannot exceed 200 characters")
     private String location;
+
+    @Size(max = 200, message = "Specific location details cannot exceed 200 characters")
+    private String specificLocationDetails;
+
+    @Size(max = 100, message = "Brand cannot exceed 100 characters")
+    private String brand;
+
+    @Size(max = 50, message = "Primary color cannot exceed 50 characters")
+    private String primaryColor;
+
+    @Size(max = 500, message = "Distinguishing features cannot exceed 500 characters")
+    private String distinguishingFeatures;
+
+    // Optional photo upload
+    private MultipartFile photo;
 
     // Report type is assigned automatically by the specific reporting endpoint (/lost or /found)
     private ReportType reportType;
@@ -83,6 +99,10 @@ public class ItemReportForm {
         item.setReporterEmail(this.reporterEmail != null ? this.reporterEmail.trim() : null);
         item.setReporterPhone(this.reporterPhone != null ? this.reporterPhone.trim() : null);
         item.setDateEvent(this.dateEvent);
+        item.setPrimaryColor(this.primaryColor != null && !this.primaryColor.isBlank() ? this.primaryColor.trim() : null);
+        item.setBrand(this.brand != null && !this.brand.isBlank() ? this.brand.trim() : null);
+        item.setDistinguishingFeatures(this.distinguishingFeatures != null && !this.distinguishingFeatures.isBlank() ? this.distinguishingFeatures.trim() : null);
+        item.setSpecificLocationDetails(this.specificLocationDetails != null && !this.specificLocationDetails.isBlank() ? this.specificLocationDetails.trim() : null);
         return item;
     }
 
@@ -174,5 +194,45 @@ public class ItemReportForm {
 
     public void setInitialRemarks(String initialRemarks) {
         this.initialRemarks = initialRemarks;
+    }
+
+    public String getSpecificLocationDetails() {
+        return specificLocationDetails;
+    }
+
+    public void setSpecificLocationDetails(String specificLocationDetails) {
+        this.specificLocationDetails = specificLocationDetails;
+    }
+
+    public String getBrand() {
+        return brand;
+    }
+
+    public void setBrand(String brand) {
+        this.brand = brand;
+    }
+
+    public String getPrimaryColor() {
+        return primaryColor;
+    }
+
+    public void setPrimaryColor(String primaryColor) {
+        this.primaryColor = primaryColor;
+    }
+
+    public String getDistinguishingFeatures() {
+        return distinguishingFeatures;
+    }
+
+    public void setDistinguishingFeatures(String distinguishingFeatures) {
+        this.distinguishingFeatures = distinguishingFeatures;
+    }
+
+    public MultipartFile getPhoto() {
+        return photo;
+    }
+
+    public void setPhoto(MultipartFile photo) {
+        this.photo = photo;
     }
 }

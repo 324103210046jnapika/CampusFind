@@ -27,11 +27,17 @@ class StatusTransitionServiceTests {
     @ParameterizedTest
     @CsvSource({
             "LOST, REPORTED_LOST, POTENTIALLY_FOUND",
+            "LOST, REPORTED_LOST, VERIFYING_OWNERSHIP",
             "LOST, REPORTED_LOST, RETURNED",
             "LOST, REPORTED_LOST, CANCELLED",
+            "LOST, POTENTIALLY_FOUND, VERIFYING_OWNERSHIP",
             "LOST, POTENTIALLY_FOUND, RETURNED",
             "LOST, POTENTIALLY_FOUND, REPORTED_LOST",
-            "LOST, POTENTIALLY_FOUND, CANCELLED"
+            "LOST, POTENTIALLY_FOUND, CANCELLED",
+            "LOST, VERIFYING_OWNERSHIP, RETURNED",
+            "LOST, VERIFYING_OWNERSHIP, REPORTED_LOST",
+            "LOST, VERIFYING_OWNERSHIP, POTENTIALLY_FOUND",
+            "LOST, VERIFYING_OWNERSHIP, CANCELLED"
     })
     @DisplayName("Valid transitions for LOST items succeed")
     void validLostTransitionsSucceed(ReportType type, ItemStatus from, ItemStatus to) {
@@ -43,10 +49,15 @@ class StatusTransitionServiceTests {
     @ParameterizedTest
     @CsvSource({
             "FOUND, REPORTED_FOUND, CLAIMED",
+            "FOUND, REPORTED_FOUND, VERIFYING_OWNERSHIP",
             "FOUND, REPORTED_FOUND, RETURNED",
             "FOUND, REPORTED_FOUND, UNCLAIMED_DISPOSED",
+            "FOUND, CLAIMED, VERIFYING_OWNERSHIP",
             "FOUND, CLAIMED, RETURNED",
-            "FOUND, CLAIMED, REPORTED_FOUND"
+            "FOUND, CLAIMED, REPORTED_FOUND",
+            "FOUND, VERIFYING_OWNERSHIP, RETURNED",
+            "FOUND, VERIFYING_OWNERSHIP, REPORTED_FOUND",
+            "FOUND, VERIFYING_OWNERSHIP, CLAIMED"
     })
     @DisplayName("Valid transitions for FOUND items succeed")
     void validFoundTransitionsSucceed(ReportType type, ItemStatus from, ItemStatus to) {

@@ -15,7 +15,7 @@
 <div th:replace="~{layout/navbar :: navbar}"></div>
 <div th:replace="~{layout/navbar :: alerts}"></div>
 
-<main class="container my-4" style="max-width: 800px;">
+<main class="container my-4" style="max-width: 860px;">
     <!-- Breadcrumb -->
     <nav aria-label="breadcrumb" class="mb-3">
         <ol class="breadcrumb">
@@ -31,11 +31,20 @@
                 <i class="bi bi-question-circle text-warning me-2"></i>Report a Lost Item
             </h4>
             <p class="text-muted small mb-0 mt-1">
-                Provide accurate details about the misplaced item to help campus security and finders identify your property.
+                Provide accurate details and distinguishing physical evidence to help campus custody staff match and return your property.
             </p>
         </div>
         <div class="card-body p-4">
-            <form th:action="@{/items/report/lost}" th:object="${itemForm}" method="post" novalidate>
+            <form th:action="@{/items/report/lost}" th:object="${itemForm}" method="post" enctype="multipart/form-data" novalidate>
+                
+                <!-- Section 1: Mandatory Identity & Incident -->
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <h6 class="fw-bold text-dark mb-0">
+                        <i class="bi bi-card-checklist text-primary me-2"></i>1. Core Report Details
+                    </h6>
+                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Required</span>
+                </div>
+
                 <!-- Title -->
                 <div class="mb-3">
                     <label for="title" class="form-label fw-semibold">Item Title / Name <span class="text-danger">*</span></label>
@@ -43,7 +52,7 @@
                            th:classappend="${#fields.hasErrors('title')} ? 'is-invalid'"
                            placeholder="e.g. Casio fx-991EX Scientific Calculator" required>
                     <div class="invalid-feedback" th:if="${#fields.hasErrors('title')}" th:errors="*{title}">Title error</div>
-                    <div class="form-text">Give a concise name identifying the item clearly.</div>
+                    <div class="form-text">Give a concise, descriptive name for the misplaced item.</div>
                 </div>
 
                 <div class="row g-3 mb-3">
@@ -62,33 +71,99 @@
 
                     <!-- Date Event -->
                     <div class="col-md-6">
-                        <label for="dateEvent" class="form-label fw-semibold">Date &amp; Time Lost <span class="text-danger">*</span></label>
+                        <label for="dateEvent" class="form-label fw-semibold">Date &amp; Approximate Time Lost <span class="text-danger">*</span></label>
                         <input type="datetime-local" id="dateEvent" th:field="*{dateEvent}" class="form-control"
-                               th:classappend="${#fields.hasErrors('dateEvent')} ? 'is-invalid'" required>
+                                th:classappend="${#fields.hasErrors('dateEvent')} ? 'is-invalid'" required>
                         <div class="invalid-feedback" th:if="${#fields.hasErrors('dateEvent')}" th:errors="*{dateEvent}">Date error</div>
                     </div>
                 </div>
 
                 <!-- Location -->
                 <div class="mb-3">
-                    <label for="location" class="form-label fw-semibold">Lost Location on Campus <span class="text-danger">*</span></label>
+                    <label for="location" class="form-label fw-semibold">Campus Location Lost <span class="text-danger">*</span></label>
                     <input type="text" id="location" th:field="*{location}" class="form-control"
                            th:classappend="${#fields.hasErrors('location')} ? 'is-invalid'"
-                           placeholder="e.g. CSE Lab 3, 3rd Floor Tech Block or Central Library Table 4" required>
+                           placeholder="e.g. Central Library, 2nd Floor or CSE Lab 3" required>
                     <div class="invalid-feedback" th:if="${#fields.hasErrors('location')}" th:errors="*{location}">Location error</div>
                 </div>
 
                 <!-- Description -->
                 <div class="mb-3">
-                    <label for="description" class="form-label fw-semibold">Detailed Description <span class="text-danger">*</span></label>
+                    <label for="description" class="form-label fw-semibold">General Description <span class="text-danger">*</span></label>
                     <textarea id="description" th:field="*{description}" class="form-control" rows="3"
                               th:classappend="${#fields.hasErrors('description')} ? 'is-invalid'"
-                              placeholder="Mention color, brand, distinct scratches, stickers, or marks that distinguish your item..." required></textarea>
+                              placeholder="Describe the item, how it was lost, and its overall physical appearance..." required></textarea>
                     <div class="invalid-feedback" th:if="${#fields.hasErrors('description')}" th:errors="*{description}">Description error</div>
                 </div>
 
+                <!-- Section 2: Physical Evidence & Characteristics (Optional) -->
                 <hr class="my-4 text-muted">
-                <h6 class="fw-bold text-dark mb-3"><i class="bi bi-person-badge text-primary me-2"></i>Claimant Contact Information</h6>
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <h6 class="fw-bold text-dark mb-0">
+                        <i class="bi bi-shield-check text-success me-2"></i>2. Physical Recovery Evidence
+                    </h6>
+                    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Optional but recommended for matching</span>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <!-- Brand -->
+                    <div class="col-md-6">
+                        <label for="brand" class="form-label fw-semibold">Brand / Manufacturer</label>
+                        <input type="text" id="brand" th:field="*{brand}" class="form-control"
+                               th:classappend="${#fields.hasErrors('brand')} ? 'is-invalid'"
+                               placeholder="e.g. Apple, Casio, Dell, Fastrack">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('brand')}" th:errors="*{brand}">Brand error</div>
+                    </div>
+
+                    <!-- Primary Color -->
+                    <div class="col-md-6">
+                        <label for="primaryColor" class="form-label fw-semibold">Primary Color / Finish</label>
+                        <input type="text" id="primaryColor" th:field="*{primaryColor}" class="form-control"
+                               th:classappend="${#fields.hasErrors('primaryColor')} ? 'is-invalid'"
+                               placeholder="e.g. Silver, Matte Black, Navy Blue">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('primaryColor')}" th:errors="*{primaryColor}">Color error</div>
+                    </div>
+                </div>
+
+                <!-- Specific Location Details -->
+                <div class="mb-3">
+                    <label for="specificLocationDetails" class="form-label fw-semibold">Specific Spot / Micro-Location</label>
+                    <input type="text" id="specificLocationDetails" th:field="*{specificLocationDetails}" class="form-control"
+                           th:classappend="${#fields.hasErrors('specificLocationDetails')} ? 'is-invalid'"
+                           placeholder="e.g. Cubicle #14, Table near north window, 3rd bench from entrance">
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('specificLocationDetails')}" th:errors="*{specificLocationDetails}">Location detail error</div>
+                </div>
+
+                <!-- Distinguishing Features -->
+                <div class="mb-3">
+                    <label for="distinguishingFeatures" class="form-label fw-semibold">Distinguishing Features &amp; Unique Marks</label>
+                    <textarea id="distinguishingFeatures" th:field="*{distinguishingFeatures}" class="form-control" rows="2"
+                              th:classappend="${#fields.hasErrors('distinguishingFeatures')} ? 'is-invalid'"
+                              placeholder="e.g. Small diagonal scratch near corner, red sticker on cover, engraved initials 'RS'"></textarea>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('distinguishingFeatures')}" th:errors="*{distinguishingFeatures}">Features error</div>
+                </div>
+
+                <!-- Photo Upload -->
+                <div class="mb-3">
+                    <label for="photo" class="form-label fw-semibold">Optional Photo / Reference Picture</label>
+                    <input type="file" id="photo" name="photo" class="form-control"
+                           th:classappend="${#fields.hasErrors('photo')} ? 'is-invalid'"
+                           accept="image/jpeg,image/png">
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('photo')}" th:errors="*{photo}">Photo error</div>
+                    <div class="form-text">
+                        Accepted formats: JPEG, PNG. Maximum file size: 5MB. Photo upload is completely optional.
+                    </div>
+                    <div class="alert alert-light border small text-muted mt-2 mb-0 py-2">
+                        <i class="bi bi-shield-lock me-1 text-primary"></i>
+                        <strong>Privacy Notice:</strong> Do not upload photos displaying government IDs, student registration cards, passwords, or sensitive financial information.
+                    </div>
+                </div>
+
+                <!-- Section 3: Contact & Remarks -->
+                <hr class="my-4 text-muted">
+                <h6 class="fw-bold text-dark mb-3">
+                    <i class="bi bi-person-badge text-primary me-2"></i>3. Claimant Contact Information
+                </h6>
 
                 <div class="row g-3 mb-3">
                     <!-- Reporter Name -->
@@ -123,7 +198,7 @@
                 <div class="mb-4">
                     <label for="initialRemarks" class="form-label fw-semibold">Additional Remarks / Circumstances</label>
                     <input type="text" id="initialRemarks" th:field="*{initialRemarks}" class="form-control"
-                           placeholder="e.g. Discovered missing right after lunch break">
+                           placeholder="e.g. Misplaced right after attending 3rd hour Physics lecture">
                 </div>
 
                 <!-- Action Buttons -->

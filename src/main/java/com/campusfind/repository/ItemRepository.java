@@ -20,4 +20,6 @@ public interface ItemRepository extends JpaRepository<Item, Long>, JpaSpecificat
     long countByStatus(ItemStatus status);
 
     long countByCategory(ItemCategory category);
+
+    java.util.List<Item> findByReportTypeAndCategory(ReportType reportType, ItemCategory category);
 }

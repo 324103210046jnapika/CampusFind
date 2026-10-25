@@ -46,8 +46,11 @@ services:
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-campusfind_user}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-campusfind_secure_pwd}
       SERVER_PORT: 8080
+      APP_UPLOAD_DIR: /app/uploads/items
     ports:
       - "8085:8080"
+    volumes:
+      - item-uploads:/app/uploads/items
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/actuator/health || exit 1"]
       interval: 10s
@@ -62,6 +65,8 @@ services:
 # -------------------------------------------------------------------------
 volumes:
   postgres-data:
+    driver: local
+  item-uploads:
     driver: local
 
 # -------------------------------------------------------------------------

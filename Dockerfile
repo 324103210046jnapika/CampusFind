@@ -28,7 +28,9 @@ WORKDIR /app
 
 # Create unprivileged non-root system group and user
 RUN addgroup -g 1001 -S campusfind && \
-    adduser -u 1001 -S campusfind -G campusfind
+    adduser -u 1001 -S campusfind -G campusfind && \
+    mkdir -p /app/uploads/items && \
+    chown -R campusfind:campusfind /app
 
 # Copy compiled JAR from builder stage with appropriate file permissions
 COPY --from=builder --chown=campusfind:campusfind /build/target/*.jar app.jar

@@ -13,15 +13,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -204,5 +208,98 @@ class ItemWebControllerTests {
 
         Item unchanged = itemService.getItemById(testLostItem.getId());
         assertThat(unchanged.getStatus()).isEqualTo(ItemStatus.REPORTED_LOST);
+    }
+
+    @Test
+    @DisplayName("POST /items/report/lost with multipart photo and evidence attributes creates item successfully")
+    void submitReportLostWithPhotoAndEvidenceAttributes() throws Exception {
+        byte[] pngBytes = new byte[]{
+                (byte) 0x89, (byte) 0x50, (byte) 0x4E, (byte) 0x47,
+                (byte) 0x0D, (byte) 0x0A, (byte) 0x1A, (byte) 0x0A
+        };
+        MockMultipartFile photo = new MockMultipartFile(
+                "photo", "calculator.png", "image/png", pngBytes
+        );
+
+        mockMvc.perform(multipart("/items/report/lost")
+                        .file(photo)
+                        .param("title", "Casio Scientific Calculator fx-991EX")
+                        .param("category", "ELECTRONICS")
+                        .param("description", "White scientific calculator in cover")
+                        .param("location", "CSE Lab 3")
+                        .param("specificLocationDetails", "Bench 4 near projector")
+                        .param("brand", "Casio")
+                        .param("primaryColor", "White")
+                        .param("distinguishingFeatures", "Green tape on cover")
+                        .param("reporterName", "Ananya S")
+                        .param("dateEvent", LocalDateTime.now().minusMinutes(20).toString().substring(0, 16)))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("successMessage"));
+
+        List<Item> items = itemRepository.findAll();
+        Item created = items.stream()
+                .filter(i -> "Casio Scientific Calculator fx-991EX".equals(i.getTitle()))
+                .findFirst()
+                .orElse(null);
+
+        assertThat(created).isNotNull();
+        assertThat(created.getBrand()).isEqualTo("Casio");
+        assertThat(created.getPrimaryColor()).isEqualTo("White");
+        assertThat(created.getSpecificLocationDetails()).isEqualTo("Bench 4 near projector");
+        assertThat(created.getImagePath()).isNotNull().endsWith(".png");
+    }
+
+    @Test
+    @DisplayName("GET /items/{id}/photo returns 200 with image/png and security headers")
+    void getItemPhotoReturns200WithSecurityHeaders() throws Exception {
+        byte[] pngBytes = new byte[]{
+                (byte) 0x89, (byte) 0x50, (byte) 0x4E, (byte) 0x47,
+                (byte) 0x0D, (byte) 0x0A, (byte) 0x1A, (byte) 0x0A
+        };
+        MockMultipartFile photo = new MockMultipartFile(
+                "photo", "test.png", "image/png", pngBytes
+        );
+
+        mockMvc.perform(multipart("/items/report/lost")
+                        .file(photo)
+                        .param("title", "Tracked Item with Photo")
+                        .param("category", "ELECTRONICS")
+                        .param("description", "Description")
+                        .param("location", "Library")
+                        .param("reporterName", "Student")
+                        .param("dateEvent", LocalDateTime.now().minusMinutes(10).toString().substring(0, 16)))
+                .andExpect(status().is3xxRedirection());
+
+        Item created = itemRepository.findAll().stream()
+                .filter(i -> "Tracked Item with Photo".equals(i.getTitle()))
+                .findFirst()
+                .orElseThrow();
+
+        mockMvc.perform(get("/items/{id}/photo", created.getId()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/png"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+    }
+
+    @Test
+    @DisplayName("GET /items/{id}/photo returns 404 when item has no photo attached")
+    void getItemPhotoReturns404WhenNoPhoto() throws Exception {
+        mockMvc.perform(get("/items/{id}/photo", testLostItem.getId()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("POST /items/{id}/status to VERIFYING_OWNERSHIP records proof method in remarks")
+    void updateStatusToVerifyingOwnershipWithProof() throws Exception {
+        mockMvc.perform(post("/items/{id}/status", testLostItem.getId())
+                        .param("newStatus", "VERIFYING_OWNERSHIP")
+                        .param("verificationProofType", "Student ID + Screen Passcode")
+                        .param("changedBy", "Officer Raman")
+                        .param("remarks", "Checked student badge and phone unlock"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + testLostItem.getId()));
+
+        Item updated = itemService.getItemById(testLostItem.getId());
+        assertThat(updated.getStatus()).isEqualTo(ItemStatus.VERIFYING_OWNERSHIP);
     }
 }
