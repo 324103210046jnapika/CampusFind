@@ -22,4 +22,12 @@ public interface ItemRepository extends JpaRepository<Item, Long>, JpaSpecificat
     long countByCategory(ItemCategory category);
 
     java.util.List<Item> findByReportTypeAndCategory(ReportType reportType, ItemCategory category);
+
+    java.util.List<Item> findTop5ByStatusInOrderByUpdatedAtDesc(java.util.Collection<ItemStatus> statuses);
+
+    java.util.List<Item> findByReporterIdOrReporterEmailIgnoreCaseOrderByCreatedAtDesc(Long userId, String email);
+
+    long countByReporterIdOrReporterEmailIgnoreCase(Long userId, String email);
+
+    long countByReporterIdOrReporterEmailIgnoreCaseAndStatus(Long userId, String email, ItemStatus status);
 }

@@ -54,12 +54,14 @@ class ItemRepositoryTests {
         lostItem.setReportType(ReportType.LOST);
         lostItem.setStatus(ItemStatus.REPORTED_LOST);
         lostItem.setReporterName("A. Varma");
+        lostItem.setBrand("Casio");
         lostItem.setReporterEmail("avarma@college.edu");
         lostItem.setDateEvent(LocalDateTime.now().minusDays(1));
         savedLostItem = entityManager.persistAndFlush(lostItem);
 
         Item foundItem = new Item();
         foundItem.setTitle("Hostel Room Key Bundle");
+        foundItem.setBrand("Godrej");
         foundItem.setCategory(ItemCategory.KEYS);
         foundItem.setDescription("Two brass keys attached to a blue spiral keychain");
         foundItem.setLocation("College Cafeteria counter");
@@ -126,6 +128,10 @@ class ItemRepositoryTests {
         Specification<Item> specLoc = ItemSpecification.filter("library", null, null, null);
         assertThat(itemRepository.findAll(specLoc)).hasSize(1);
 
+        // Match in brand
+        Specification<Item> specBrand = ItemSpecification.filter("godrej", null, null, null);
+        assertThat(itemRepository.findAll(specBrand)).hasSize(1);
+
         // No match
         Specification<Item> specNone = ItemSpecification.filter("umbrella", null, null, null);
         assertThat(itemRepository.findAll(specNone)).isEmpty();
@@ -170,6 +176,22 @@ class ItemRepositoryTests {
         List<ItemHistory> histories = itemHistoryRepository.findByItemIdOrderByChangedAtDesc(savedFoundItem.getId());
         assertThat(histories).hasSize(2);
         assertThat(histories.get(0).getNewStatus()).isEqualTo(ItemStatus.CLAIMED);
+
+        List<ItemHistory> globalRecent = itemHistoryRepository.findTop6ByOrderByChangedAtDesc();
+        assertThat(globalRecent).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("Verification queue queries items in verification statuses")
+    void verificationQueueQueriesTargetStatuses() {
+        savedLostItem.setStatus(ItemStatus.POTENTIALLY_FOUND);
+        entityManager.persistAndFlush(savedLostItem);
+
+        List<Item> queue = itemRepository.findTop5ByStatusInOrderByUpdatedAtDesc(
+                List.of(ItemStatus.VERIFYING_OWNERSHIP, ItemStatus.CLAIMED, ItemStatus.POTENTIALLY_FOUND)
+        );
+        assertThat(queue).hasSize(1);
+        assertThat(queue.get(0).getStatus()).isEqualTo(ItemStatus.POTENTIALLY_FOUND);
     }
 
     @Test

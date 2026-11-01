@@ -36,13 +36,16 @@ public final class ItemSpecification {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
-            // 1. Keyword search across title, description, and location
+            // 1. Keyword search across title, description, location, brand, and distinguishing features
             if (keyword != null && !keyword.trim().isEmpty()) {
                 String pattern = "%" + keyword.trim().toLowerCase() + "%";
                 Predicate titleMatch = cb.like(cb.lower(root.get("title")), pattern);
                 Predicate descMatch = cb.like(cb.lower(root.get("description")), pattern);
                 Predicate locMatch = cb.like(cb.lower(root.get("location")), pattern);
-                predicates.add(cb.or(titleMatch, descMatch, locMatch));
+                Predicate brandMatch = cb.like(cb.lower(cb.coalesce(root.get("brand"), "")), pattern);
+                Predicate featuresMatch = cb.like(cb.lower(cb.coalesce(root.get("distinguishingFeatures"), "")), pattern);
+                Predicate specificLocMatch = cb.like(cb.lower(cb.coalesce(root.get("specificLocationDetails"), "")), pattern);
+                predicates.add(cb.or(titleMatch, descMatch, locMatch, brandMatch, featuresMatch, specificLocMatch));
             }
 
             // 2. Report type filter

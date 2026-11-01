@@ -1,196 +1,571 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CampusFind — Campus Lost &amp; Found Dashboard</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <style>
-        body { background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
-        .stat-card { transition: transform 0.2s, box-shadow 0.2s; border-radius: 12px; }
-        .stat-card:hover { transform: translateY(-3px); box-shadow: 0 0.5rem 1rem rgba(0,0,0,0.08) !important; }
-        .badge-status { font-weight: 500; font-size: 0.8rem; padding: 0.4em 0.7em; }
-    </style>
-</head>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" lang="en">
+<head th:replace="~{layout/navbar :: head('Dashboard')}"></head>
 <body>
 
 <div th:replace="~{layout/navbar :: navbar}"></div>
 <div th:replace="~{layout/navbar :: alerts}"></div>
 
-<main class="container my-4">
-    <!-- Hero Header -->
-    <div class="p-4 mb-4 bg-white rounded-3 shadow-sm border d-flex flex-column flex-md-row justify-content-between align-items-md-center">
-        <div>
-            <h1 class="h3 fw-bold mb-1 text-dark">
-                <i class="bi bi-building-check text-primary me-2"></i>Campus Lost &amp; Found Central
-            </h1>
-            <p class="text-muted mb-0">Track, report, and reunite lost personal belongings across the college campus.</p>
-        </div>
-        <div class="mt-3 mt-md-0 d-flex gap-2">
-            <a th:href="@{/items/report/lost}" class="btn btn-warning text-dark fw-bold px-3 py-2 shadow-sm">
-                <i class="bi bi-plus-circle me-1"></i> Report Lost Item
-            </a>
-            <a th:href="@{/items/report/found}" class="btn btn-success fw-bold px-3 py-2 shadow-sm">
-                <i class="bi bi-box-seam me-1"></i> Register Found Item
-            </a>
+<main class="container my-3">
+    <!-- Friendly Welcome Banner -->
+    <div class="cf-card p-4 mb-4" style="background: linear-gradient(135deg, #ffffff 0%, #f0fdfa 100%);">
+        <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+            <div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <span class="cf-badge" style="background-color: var(--cf-teal-100); color: var(--cf-teal-800); border-color: var(--cf-teal-200);">
+                        <i class="bi bi-shield-check"></i> Campus Recovery Operations Platform
+                    </span>
+                    <span class="cf-badge cf-badge-ref" th:text="${totalCount} + ' Managed Records'">5 Managed Records</span>
+                    <span sec:authorize="hasRole('ADMIN')" class="badge bg-warning text-dark border">
+                        <i class="bi bi-person-gear me-1"></i> Admin Console Active
+                    </span>
+                    <span sec:authorize="hasRole('STUDENT')" class="badge bg-info text-dark border">
+                        <i class="bi bi-mortarboard me-1"></i> Student Portal Active
+                    </span>
+                </div>
+                <h1 class="h3 fw-bold mb-1" style="color: var(--cf-navy-950);">
+                    Campus Property Recovery Central
+                </h1>
+                <p class="text-muted small mb-0">
+                    A centralized, evidence-backed workspace to register lost items, track campus turn-ins, and verify claims.
+                </p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a th:href="@{/items/report/lost}" class="btn btn-cf-lost">
+                    <i class="bi bi-question-circle"></i> Report Lost Item
+                </a>
+                <a th:href="@{/items/report/found}" class="btn btn-cf-found">
+                    <i class="bi bi-box-seam"></i> Register Found Item
+                </a>
+                <a th:href="@{/items}" class="btn btn-cf-outline">
+                    <i class="bi bi-search"></i> Browse Catalog
+                </a>
+            </div>
         </div>
     </div>
 
-    <!-- Summary Metric Cards -->
+    <!-- 4 Primary KPI Stat Metric Tiles -->
     <div class="row g-3 mb-4">
+        <!-- Lost Reports -->
         <div class="col-6 col-lg-3">
-            <div class="card stat-card shadow-sm border-0 border-start border-primary border-4 h-100 bg-white p-3">
-                <div class="d-flex justify-content-between align-items-center">
+            <div class="cf-stat-tile">
+                <div class="d-flex justify-content-between align-items-start">
                     <div>
-                        <span class="text-muted small fw-semibold text-uppercase">Total Items</span>
-                        <h2 class="display-6 fw-bold mb-0 text-primary" th:text="${totalCount}">0</h2>
+                        <span class="cf-stat-label">Lost Reports</span>
+                        <h2 class="cf-stat-number" th:text="${lostCount}">0</h2>
+                        <span class="small text-muted">Awaiting turn-in match</span>
                     </div>
-                    <div class="bg-primary bg-opacity-10 text-primary rounded-circle p-3 fs-3">
-                        <i class="bi bi-collection"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="col-6 col-lg-3">
-            <div class="card stat-card shadow-sm border-0 border-start border-warning border-4 h-100 bg-white p-3">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <span class="text-muted small fw-semibold text-uppercase">Lost Reports</span>
-                        <h2 class="display-6 fw-bold mb-0 text-warning" th:text="${lostCount}">0</h2>
-                    </div>
-                    <div class="bg-warning bg-opacity-10 text-warning rounded-circle p-3 fs-3">
+                    <div class="cf-icon-well cf-icon-well-amber">
                         <i class="bi bi-search"></i>
                     </div>
                 </div>
             </div>
         </div>
+        <!-- Found In Custody -->
         <div class="col-6 col-lg-3">
-            <div class="card stat-card shadow-sm border-0 border-start border-info border-4 h-100 bg-white p-3">
-                <div class="d-flex justify-content-between align-items-center">
+            <div class="cf-stat-tile">
+                <div class="d-flex justify-content-between align-items-start">
                     <div>
-                        <span class="text-muted small fw-semibold text-uppercase">Found Reports</span>
-                        <h2 class="display-6 fw-bold mb-0 text-info" th:text="${foundCount}">0</h2>
+                        <span class="cf-stat-label">In Physical Custody</span>
+                        <h2 class="cf-stat-number" th:text="${inCustodyCount}">0</h2>
+                        <span class="small text-muted">Secured at campus desks</span>
                     </div>
-                    <div class="bg-info bg-opacity-10 text-info rounded-circle p-3 fs-3">
-                        <i class="bi bi-inbox"></i>
+                    <div class="cf-icon-well cf-icon-well-teal">
+                        <i class="bi bi-box-seam"></i>
                     </div>
                 </div>
             </div>
         </div>
+        <!-- Pending Verification Queue -->
         <div class="col-6 col-lg-3">
-            <div class="card stat-card shadow-sm border-0 border-start border-success border-4 h-100 bg-white p-3">
-                <div class="d-flex justify-content-between align-items-center">
+            <div class="cf-stat-tile">
+                <div class="d-flex justify-content-between align-items-start">
                     <div>
-                        <span class="text-muted small fw-semibold text-uppercase">Reunited / Closed</span>
-                        <h2 class="display-6 fw-bold mb-0 text-success" th:text="${resolvedCount}">0</h2>
+                        <span class="cf-stat-label">Pending Verification</span>
+                        <h2 class="cf-stat-number" th:text="${pendingVerificationCount}">0</h2>
+                        <span class="small text-muted">Proof review in progress</span>
                     </div>
-                    <div class="bg-success bg-opacity-10 text-success rounded-circle p-3 fs-3">
-                        <i class="bi bi-check2-circle"></i>
+                    <div class="cf-icon-well cf-icon-well-indigo">
+                        <i class="bi bi-shield-check"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Reunited to Owner -->
+        <div class="col-6 col-lg-3">
+            <div class="cf-stat-tile">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <span class="cf-stat-label">Reunited to Owner</span>
+                        <h2 class="cf-stat-number" th:text="${resolvedCount}">0</h2>
+                        <span class="small fw-semibold text-success" th:text="${recoveryRate} + '% recovery rate'">0% rate</span>
+                    </div>
+                    <div class="cf-icon-well cf-icon-well-emerald">
+                        <i class="bi bi-stars"></i>
                     </div>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Category Distribution Breakdown -->
-    <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white">
-        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
-            <h5 class="card-title fw-bold mb-0">
-                <i class="bi bi-tags text-primary me-2"></i>Items by Category
-            </h5>
-            <a th:href="@{/items}" class="btn btn-outline-primary btn-sm">View Full Catalog &rarr;</a>
+    <!-- Interactive Recovery Analytics Panel -->
+    <div class="cf-card mb-4 p-4">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3 pb-2 border-bottom">
+            <div>
+                <h5 class="cf-card-title mb-1">
+                    <i class="bi bi-bar-chart-fill text-teal me-1"></i> Live Recovery Operations Analytics
+                </h5>
+                <p class="text-muted small mb-0">Real-time database metrics reflecting current campus inventory and resolution rates.</p>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-light text-dark border small">
+                    <i class="bi bi-database me-1 text-primary"></i> PostgreSQL Live Sync
+                </span>
+            </div>
         </div>
-        <div class="card-body">
-            <div class="row g-2">
-                <div th:each="entry : ${categoryCounts}" class="col-6 col-md-4 col-lg-3">
-                    <a th:href="@{/items(category=${entry.key})}" class="text-decoration-none">
-                        <div class="p-2 border rounded-2 d-flex justify-content-between align-items-center bg-light hover-shadow">
-                            <span class="small fw-semibold text-dark text-truncate" th:text="${entry.key.displayName}">Category</span>
-                            <span class="badge bg-secondary rounded-pill" th:text="${entry.value}">0</span>
+
+        <div class="row g-4">
+            <!-- Left: Status Breakdown with Proportional Progress Bars -->
+            <div class="col-lg-7">
+                <h6 class="small fw-bold text-dark text-uppercase mb-3">Item Lifecycle Status Distribution</h6>
+                <div class="d-flex flex-column gap-3">
+                    <!-- Reported Lost -->
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-1 small">
+                            <span class="fw-semibold text-dark"><i class="bi bi-circle-fill text-warning me-1" style="font-size: 0.6rem;"></i> Reported Lost</span>
+                            <span class="fw-bold" th:text="${statusDistribution.get(T(com.campusfind.enums.ItemStatus).REPORTED_LOST)} + ' items'">0</span>
                         </div>
-                    </a>
+                        <div class="progress" style="height: 6px;">
+                            <div class="progress-bar bg-warning" role="progressbar"
+                                 th:style="'width: ' + (${totalCount > 0} ? (${statusDistribution.get(T(com.campusfind.enums.ItemStatus).REPORTED_LOST)} * 100 / ${totalCount}) : 0) + '%;'"></div>
+                        </div>
+                    </div>
+
+                    <!-- Reported Found / In Custody -->
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-1 small">
+                            <span class="fw-semibold text-dark"><i class="bi bi-circle-fill text-info me-1" style="font-size: 0.6rem;"></i> Reported Found</span>
+                            <span class="fw-bold" th:text="${statusDistribution.get(T(com.campusfind.enums.ItemStatus).REPORTED_FOUND)} + ' items'">0</span>
+                        </div>
+                        <div class="progress" style="height: 6px;">
+                            <div class="progress-bar bg-info" role="progressbar"
+                                 th:style="'width: ' + (${totalCount > 0} ? (${statusDistribution.get(T(com.campusfind.enums.ItemStatus).REPORTED_FOUND)} * 100 / ${totalCount}) : 0) + '%;'"></div>
+                        </div>
+                    </div>
+
+                    <!-- Potentially Found & Verifying -->
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-1 small">
+                            <span class="fw-semibold text-dark"><i class="bi bi-circle-fill text-primary me-1" style="font-size: 0.6rem;"></i> Verification &amp; Claim Review</span>
+                            <span class="fw-bold" th:text="(${statusDistribution.get(T(com.campusfind.enums.ItemStatus).POTENTIALLY_FOUND)} + ${statusDistribution.get(T(com.campusfind.enums.ItemStatus).VERIFYING_OWNERSHIP)} + ${statusDistribution.get(T(com.campusfind.enums.ItemStatus).CLAIMED)}) + ' items'">0</span>
+                        </div>
+                        <div class="progress" style="height: 6px;">
+                            <div class="progress-bar bg-primary" role="progressbar"
+                                 th:style="'width: ' + (${totalCount > 0} ? ((${statusDistribution.get(T(com.campusfind.enums.ItemStatus).POTENTIALLY_FOUND)} + ${statusDistribution.get(T(com.campusfind.enums.ItemStatus).VERIFYING_OWNERSHIP)} + ${statusDistribution.get(T(com.campusfind.enums.ItemStatus).CLAIMED)}) * 100 / ${totalCount}) : 0) + '%;'"></div>
+                        </div>
+                    </div>
+
+                    <!-- Returned to Owner -->
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-1 small">
+                            <span class="fw-semibold text-dark"><i class="bi bi-circle-fill text-success me-1" style="font-size: 0.6rem;"></i> Successfully Reunited</span>
+                            <span class="fw-bold text-success" th:text="${statusDistribution.get(T(com.campusfind.enums.ItemStatus).RETURNED)} + ' items'">0</span>
+                        </div>
+                        <div class="progress" style="height: 6px;">
+                            <div class="progress-bar bg-success" role="progressbar"
+                                 th:style="'width: ' + (${totalCount > 0} ? (${statusDistribution.get(T(com.campusfind.enums.ItemStatus).RETURNED)} * 100 / ${totalCount}) : 0) + '%;'"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Ratio Comparison and Operational Summary -->
+            <div class="col-lg-5">
+                <h6 class="small fw-bold text-dark text-uppercase mb-3">Report Type Balance</h6>
+                <div class="p-3 bg-light rounded-3 border mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-semibold text-muted">Lost vs Found Ratio:</span>
+                        <span class="small fw-bold" th:text="${lostCount} + ' Lost / ' + ${foundCount} + ' Found'">0 Lost / 0 Found</span>
+                    </div>
+                    <div class="progress" style="height: 12px;">
+                        <div class="progress-bar bg-warning" role="progressbar"
+                             th:style="'width: ' + (${totalCount > 0} ? (${lostCount} * 100 / ${totalCount}) : 50) + '%;'"
+                             th:title="'Lost: ' + ${lostCount}"></div>
+                        <div class="progress-bar bg-teal" role="progressbar"
+                             th:style="'width: ' + (${totalCount > 0} ? (${foundCount} * 100 / ${totalCount}) : 50) + '%;'"
+                             style="background-color: var(--cf-teal-500);"
+                             th:title="'Found: ' + ${foundCount}"></div>
+                    </div>
+                    <div class="d-flex justify-content-between mt-2" style="font-size: 0.72rem;">
+                        <span class="text-warning-emphasis fw-semibold"><i class="bi bi-square-fill me-1"></i> Lost Reports (<span th:text="${totalCount > 0} ? (${lostCount} * 100 / ${totalCount}) : 0">0</span>%)</span>
+                        <span class="text-teal fw-semibold"><i class="bi bi-square-fill me-1"></i> Found Turn-Ins (<span th:text="${totalCount > 0} ? (${foundCount} * 100 / ${totalCount}) : 0">0</span>%)</span>
+                    </div>
+                </div>
+
+                <div class="row g-2 text-center">
+                    <div class="col-6">
+                        <div class="p-2 border rounded-3 bg-white">
+                            <span class="d-block small text-muted">Recovery Rate</span>
+                            <span class="h5 fw-bold text-success mb-0" th:text="${recoveryRate} + '%'">0%</span>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-2 border rounded-3 bg-white">
+                            <span class="d-block small text-muted">Custody Desks</span>
+                            <span class="h5 fw-bold text-dark mb-0">2 Points</span>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Recent Reports Table -->
-    <div class="card border-0 shadow-sm rounded-3 bg-white">
-        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
-            <h5 class="card-title fw-bold mb-0">
-                <i class="bi bi-clock-history text-primary me-2"></i>Recent Campus Reports
-            </h5>
-            <a th:href="@{/items}" class="btn btn-primary btn-sm">
-                <i class="bi bi-filter me-1"></i> Filter &amp; Search All
-            </a>
+    <!-- Student Personalized Section: My Reported Belongings -->
+    <div sec:authorize="hasRole('STUDENT')" id="my-reports" class="cf-card mb-4 p-4">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3 pb-2 border-bottom">
+            <div>
+                <div class="d-flex align-items-center gap-2 mb-1">
+                    <span class="cf-badge cf-badge-ref">
+                        <i class="bi bi-person-fill"></i> My Reports
+                    </span>
+                    <span class="cf-badge cf-badge-returned" th:text="${myItemCount} + ' Active Submissions'">0 Submissions</span>
+                </div>
+                <h5 class="cf-card-title mb-0">My Reported Belongings</h5>
+            </div>
+            <div class="d-flex gap-2">
+                <a th:href="@{/items/report/lost}" class="btn btn-sm btn-cf-lost">
+                    <i class="bi bi-plus-circle me-1"></i> Report Lost
+                </a>
+                <a th:href="@{/items/report/found}" class="btn btn-sm btn-cf-found">
+                    <i class="bi bi-box-seam me-1"></i> Report Found
+                </a>
+            </div>
         </div>
-        <div class="table-responsive">
+
+        <div th:if="${#lists.isEmpty(myItems)}" class="text-center py-4 text-muted">
+            <i class="bi bi-clipboard2-check fs-2 text-secondary d-block mb-2"></i>
+            <h6 class="fw-semibold text-dark">No personal reports on record</h6>
+            <p class="small text-muted mb-3">You have not reported any missing or found items yet.</p>
+            <a th:href="@{/items/report/lost}" class="btn btn-sm btn-cf-lost">Report a Missing Item Now</a>
+        </div>
+
+        <div class="table-responsive" th:unless="${#lists.isEmpty(myItems)}">
             <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
+                <thead class="table-light small text-muted">
                 <tr>
-                    <th scope="col" style="width: 80px;">Ref #</th>
-                    <th scope="col">Item Title</th>
-                    <th scope="col">Type</th>
-                    <th scope="col">Category</th>
-                    <th scope="col">Location</th>
-                    <th scope="col">Incident Date</th>
-                    <th scope="col">Status</th>
-                    <th scope="col" class="text-end">Action</th>
+                    <th style="width: 75px;">Ticket #</th>
+                    <th>Item Title</th>
+                    <th>Type</th>
+                    <th>Current Status</th>
+                    <th>Event Date &amp; Location</th>
+                    <th>Custody / Claim Info</th>
+                    <th class="text-end">Action</th>
                 </tr>
                 </thead>
                 <tbody>
-                <tr th:if="${#lists.isEmpty(recentItems)}">
-                    <td colspan="8" class="text-center py-4 text-muted">
-                        <i class="bi bi-inbox fs-3 d-block mb-2"></i>
-                        No items reported yet. Be the first to report a lost or found item!
-                    </td>
-                </tr>
-                <tr th:each="item : ${recentItems}">
+                <tr th:each="mItem : ${myItems}">
                     <td>
-                        <span class="fw-bold text-muted" th:text="'#' + ${item.id}">#1</span>
+                        <span class="cf-badge cf-badge-ref" th:text="'#' + ${mItem.id}">#1</span>
                     </td>
                     <td>
-                        <a th:href="@{/items/{id}(id=${item.id})}" class="fw-semibold text-decoration-none text-dark" th:text="${item.title}">
-                            Casio fx-991EX Calculator
+                        <a th:href="@{/items/{id}(id=${mItem.id})}" class="fw-semibold text-decoration-none text-dark" th:text="${mItem.title}">
+                            Casio Calculator
                         </a>
+                        <span th:if="${mItem.brand != null and !mItem.brand.isEmpty()}" class="cf-evidence-pill ms-1" th:text="${mItem.brand}">Casio</span>
                     </td>
                     <td>
-                        <span th:if="${item.reportType.name() == 'LOST'}" class="badge bg-warning text-dark">
-                            <i class="bi bi-search me-1"></i> Lost
+                        <span th:if="${mItem.reportType.name() == 'LOST'}" class="cf-badge cf-badge-lost">
+                            <i class="bi bi-search"></i> Lost
                         </span>
-                        <span th:if="${item.reportType.name() == 'FOUND'}" class="badge bg-info text-dark">
-                            <i class="bi bi-box-seam me-1"></i> Found
+                        <span th:if="${mItem.reportType.name() == 'FOUND'}" class="cf-badge cf-badge-found">
+                            <i class="bi bi-box-seam"></i> Found
                         </span>
                     </td>
                     <td>
-                        <span class="small text-secondary" th:text="${item.category.displayName}">Electronics</span>
+                        <span th:switch="${mItem.status.name()}">
+                            <span th:case="'REPORTED_LOST'" class="cf-badge cf-badge-lost">Reported Lost</span>
+                            <span th:case="'REPORTED_FOUND'" class="cf-badge cf-badge-found">In Custody</span>
+                            <span th:case="'POTENTIALLY_FOUND'" class="cf-badge cf-badge-potentially-found">Potentially Found</span>
+                            <span th:case="'CLAIMED'" class="cf-badge cf-badge-claimed">Under Review</span>
+                            <span th:case="'VERIFYING_OWNERSHIP'" class="cf-badge cf-badge-verifying">Verifying</span>
+                            <span th:case="'RETURNED'" class="cf-badge cf-badge-returned">Returned to You</span>
+                            <span th:case="'CANCELLED'" class="cf-badge cf-badge-cancelled">Cancelled</span>
+                            <span th:case="'UNCLAIMED_DISPOSED'" class="cf-badge cf-badge-disposed">Disposed</span>
+                        </span>
                     </td>
-                    <td>
-                        <span class="small text-truncate d-inline-block" style="max-width: 200px;" th:text="${item.location}">CSE Lab 3</span>
+                    <td class="small">
+                        <div class="text-dark fw-medium" th:text="${mItem.location}">Location</div>
+                        <div class="text-muted" th:text="${#temporals.format(mItem.dateEvent, 'dd MMM yyyy, HH:mm')}">Date</div>
                     </td>
-                    <td>
-                        <span class="small text-muted" th:text="${#temporals.format(item.dateEvent, 'dd MMM yyyy, HH:mm')}">24 Oct, 14:30</span>
-                    </td>
-                    <td>
-                        <span th:switch="${item.status.name()}" class="badge badge-status">
-                            <span th:case="'REPORTED_LOST'" class="badge bg-warning text-dark">Reported Lost</span>
-                            <span th:case="'REPORTED_FOUND'" class="badge bg-info text-dark">Reported Found</span>
-                            <span th:case="'POTENTIALLY_FOUND'" class="badge bg-primary">Potentially Found</span>
-                            <span th:case="'CLAIMED'" class="badge bg-primary">Claimed</span>
-                            <span th:case="'RETURNED'" class="badge bg-success">Returned</span>
-                            <span th:case="'CANCELLED'" class="badge bg-secondary">Cancelled</span>
-                            <span th:case="'UNCLAIMED_DISPOSED'" class="badge bg-dark">Disposed</span>
+                    <td class="small text-muted">
+                        <span th:if="${mItem.custodyLocation != null and !mItem.custodyLocation.isEmpty()}" class="text-dark">
+                            <i class="bi bi-geo-alt text-teal me-1"></i><span th:text="${mItem.custodyLocation}">Desk</span>
+                        </span>
+                        <span th:unless="${mItem.custodyLocation != null and !mItem.custodyLocation.isEmpty()}">
+                            Cross-referencing incoming reports
                         </span>
                     </td>
                     <td class="text-end">
-                        <a th:href="@{/items/{id}(id=${item.id})}" class="btn btn-outline-secondary btn-sm">
-                            View <i class="bi bi-chevron-right ms-1"></i>
+                        <a th:href="@{/items/{id}(id=${mItem.id})}" class="btn btn-sm btn-cf-outline">
+                            Details &rarr;
                         </a>
                     </td>
                 </tr>
                 </tbody>
             </table>
+        </div>
+    </div>
+
+    <!-- Main Operational Grid -->
+    <div class="row g-4 mb-4">
+        <!-- Left Column: Verification Queue & Recent Reports -->
+        <div class="col-lg-8">
+            <!-- Active Verification Review Queue (Highlighted for Admins & Staff) -->
+            <div class="cf-card mb-4" th:if="${verificationQueue != null and !verificationQueue.isEmpty()}">
+                <div class="cf-card-header d-flex justify-content-between align-items-center">
+                    <h5 class="cf-card-title" style="color: var(--cf-indigo-700);">
+                        <i class="bi bi-shield-exclamation text-primary"></i> Verification &amp; Custody Review Queue
+                    </h5>
+                    <span class="cf-badge cf-badge-verifying" th:text="${#lists.size(verificationQueue)} + ' Pending Action'">1 Pending</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light small text-muted">
+                        <tr>
+                            <th style="width: 75px;">Ref #</th>
+                            <th>Item Title</th>
+                            <th>Type</th>
+                            <th>Current State</th>
+                            <th>Custody / Location</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="vItem : ${verificationQueue}">
+                            <td>
+                                <span class="cf-badge cf-badge-ref" th:text="'#' + ${vItem.id}">#1</span>
+                            </td>
+                            <td>
+                                <a th:href="@{/items/{id}(id=${vItem.id})}" class="fw-semibold text-decoration-none text-dark" th:text="${vItem.title}">
+                                    Blue Student ID Card
+                                </a>
+                            </td>
+                            <td>
+                                <span th:if="${vItem.reportType.name() == 'LOST'}" class="cf-badge cf-badge-lost">
+                                    <i class="bi bi-search"></i> Lost
+                                </span>
+                                <span th:if="${vItem.reportType.name() == 'FOUND'}" class="cf-badge cf-badge-found">
+                                    <i class="bi bi-box-seam"></i> Found
+                                </span>
+                            </td>
+                            <td>
+                                <span th:if="${vItem.status.name() == 'POTENTIALLY_FOUND'}" class="cf-badge cf-badge-potentially-found">
+                                    <i class="bi bi-lightning-charge"></i> Potentially Found
+                                </span>
+                                <span th:if="${vItem.status.name() == 'CLAIMED'}" class="cf-badge cf-badge-claimed">
+                                    <i class="bi bi-person-check"></i> Claimed (Verifying)
+                                </span>
+                                <span th:if="${vItem.status.name() == 'VERIFYING_OWNERSHIP'}" class="cf-badge cf-badge-verifying">
+                                    <i class="bi bi-shield-lock"></i> Verifying Ownership
+                                </span>
+                            </td>
+                            <td class="small text-muted">
+                                <span th:text="${vItem.custodyLocation != null and !vItem.custodyLocation.isEmpty()} ? ${vItem.custodyLocation} : ${vItem.location}">Location</span>
+                            </td>
+                            <td class="text-end">
+                                <a th:href="@{/items/{id}(id=${vItem.id})}" class="btn btn-sm btn-cf-outline">
+                                    Review &rarr;
+                                </a>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Recent Reports Panel -->
+            <div class="cf-card">
+                <div class="cf-card-header d-flex justify-content-between align-items-center">
+                    <h5 class="cf-card-title">
+                        <i class="bi bi-clock-history text-muted"></i> Recent Campus Reports
+                    </h5>
+                    <a th:href="@{/items}" class="btn btn-sm btn-cf-outline">
+                        View Full Catalog &rarr;
+                    </a>
+                </div>
+                <div class="cf-card-body p-0">
+                    <div th:if="${#lists.isEmpty(recentItems)}" class="text-center py-5 text-muted">
+                        <i class="bi bi-inbox fs-2 d-block mb-2 text-secondary"></i>
+                        <p class="mb-0">No items reported yet. Be the first to report a lost or found item!</p>
+                    </div>
+                    <div class="table-responsive" th:unless="${#lists.isEmpty(recentItems)}">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light small text-muted">
+                            <tr>
+                                <th style="width: 65px;">Item</th>
+                                <th>Details</th>
+                                <th>Type</th>
+                                <th>Location &amp; Date</th>
+                                <th>Status</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="item : ${recentItems}">
+                                <td>
+                                    <!-- Photo Thumbnail or Fallback Icon -->
+                                    <div class="cf-thumb-box" style="width: 48px; height: 48px; min-width: 48px;"
+                                         th:classappend="${item.reportType.name() == 'LOST'} ? 'thumb-lost' : 'thumb-found'">
+                                        <img th:if="${item.imagePath != null and !item.imagePath.isEmpty()}"
+                                             th:src="@{/items/{id}/photo(id=${item.id})}"
+                                             alt="Thumbnail">
+                                        <span th:unless="${item.imagePath != null and !item.imagePath.isEmpty()}">
+                                            <i th:if="${item.category.name() == 'ELECTRONICS'}" class="bi bi-laptop fs-5"></i>
+                                            <i th:if="${item.category.name() == 'IDENTITY_CARDS'}" class="bi bi-person-vcard fs-5"></i>
+                                            <i th:if="${item.category.name() == 'KEYS'}" class="bi bi-key fs-5"></i>
+                                            <i th:if="${item.category.name() == 'BOOKS_STATIONERY'}" class="bi bi-book fs-5"></i>
+                                            <i th:if="${item.category.name() == 'BAGS_WALLETS'}" class="bi bi-wallet2 fs-5"></i>
+                                            <i th:if="${item.category.name() == 'CLOTHING_ACCESSORIES'}" class="bi bi-watch fs-5"></i>
+                                            <i th:if="${item.category.name() == 'OTHER' or item.category.name() == 'OTHERS'}" class="bi bi-box fs-5"></i>
+                                        </span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-1 mb-1">
+                                        <span class="cf-badge cf-badge-ref" style="font-size: 0.68rem;" th:text="'#' + ${item.id}">#1</span>
+                                        <a th:href="@{/items/{id}(id=${item.id})}" class="fw-semibold text-decoration-none text-dark" th:text="${item.title}">
+                                            Item Title
+                                        </a>
+                                    </div>
+                                    <div class="small text-muted">
+                                        <span th:text="${item.category.displayName}">Category</span>
+                                        <span th:if="${item.brand != null and !item.brand.isEmpty()}" class="cf-evidence-pill ms-1">
+                                            <strong th:text="${item.brand}">Brand</strong>
+                                        </span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span th:if="${item.reportType.name() == 'LOST'}" class="cf-badge cf-badge-lost">
+                                        <i class="bi bi-search"></i> Lost
+                                    </span>
+                                    <span th:if="${item.reportType.name() == 'FOUND'}" class="cf-badge cf-badge-found">
+                                        <i class="bi bi-box-seam"></i> Found
+                                    </span>
+                                </td>
+                                <td class="small">
+                                    <div class="text-dark fw-medium text-truncate" style="max-width: 170px;" th:text="${item.location}">Location</div>
+                                    <div class="text-muted" th:text="${#temporals.format(item.dateEvent, 'dd MMM, HH:mm')}">Time</div>
+                                </td>
+                                <td>
+                                    <span th:switch="${item.status.name()}">
+                                        <span th:case="'REPORTED_LOST'" class="cf-badge cf-badge-lost">Reported Lost</span>
+                                        <span th:case="'REPORTED_FOUND'" class="cf-badge cf-badge-found">Reported Found</span>
+                                        <span th:case="'POTENTIALLY_FOUND'" class="cf-badge cf-badge-potentially-found">Potentially Found</span>
+                                        <span th:case="'CLAIMED'" class="cf-badge cf-badge-claimed">Claimed (Verifying)</span>
+                                        <span th:case="'VERIFYING_OWNERSHIP'" class="cf-badge cf-badge-verifying">Verifying Ownership</span>
+                                        <span th:case="'RETURNED'" class="cf-badge cf-badge-returned">Returned</span>
+                                        <span th:case="'CANCELLED'" class="cf-badge cf-badge-cancelled">Cancelled</span>
+                                        <span th:case="'UNCLAIMED_DISPOSED'" class="cf-badge cf-badge-disposed">Disposed</span>
+                                    </span>
+                                </td>
+                                <td class="text-end">
+                                    <a th:href="@{/items/{id}(id=${item.id})}" class="btn btn-sm btn-cf-outline">
+                                        View &rarr;
+                                    </a>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Audit Timeline, Category Directory & Custody Points -->
+        <div class="col-lg-4">
+            <!-- Global Custody Audit Feed -->
+            <div class="cf-card mb-4">
+                <div class="cf-card-header d-flex justify-content-between align-items-center">
+                    <h5 class="cf-card-title small text-uppercase" style="color: var(--cf-indigo-700);">
+                        <i class="bi bi-journal-text text-primary"></i> Custody Audit Feed
+                    </h5>
+                    <span class="badge bg-light text-muted border">Immutable</span>
+                </div>
+                <div class="cf-card-body p-3">
+                    <div th:if="${#lists.isEmpty(recentActivities)}" class="text-muted small text-center py-3">
+                        No recent activity logged.
+                    </div>
+                    <div class="cf-timeline" th:unless="${#lists.isEmpty(recentActivities)}">
+                        <div class="cf-timeline-item" th:each="act : ${recentActivities}">
+                            <div class="cf-timeline-dot dot-audit"></div>
+                            <div class="cf-timeline-content p-2 small">
+                                <div class="d-flex justify-content-between align-items-start mb-1">
+                                    <a th:href="@{/items/{id}(id=${act.item.id})}" class="fw-bold text-decoration-none text-dark" th:text="'Ticket #' + ${act.item.id}">
+                                        Ticket #1
+                                    </a>
+                                    <span class="text-muted" style="font-size: 0.72rem;" th:text="${#temporals.format(act.changedAt, 'dd MMM, HH:mm')}">Date</span>
+                                </div>
+                                <div class="mb-1">
+                                    <span class="badge bg-light text-dark border" style="font-size: 0.68rem;" th:text="${act.newStatus.displayName}">New Status</span>
+                                    <span class="text-muted ms-1" style="font-size: 0.75rem;" th:text="'by ' + ${act.changedBy}">by Staff</span>
+                                </div>
+                                <div class="text-muted" style="font-size: 0.75rem; white-space: pre-line;" th:text="${act.remarks}">Remarks</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Category Breakdown Directory -->
+            <div class="cf-card mb-4">
+                <div class="cf-card-header d-flex justify-content-between align-items-center">
+                    <h5 class="cf-card-title small text-uppercase">
+                        <i class="bi bi-tags text-teal"></i> Items by Category
+                    </h5>
+                    <a th:href="@{/items}" class="small text-decoration-none">View All &rarr;</a>
+                </div>
+                <div class="cf-card-body p-3">
+                    <div class="d-flex flex-column gap-2">
+                        <div th:each="entry : ${categoryCounts}">
+                            <a th:href="@{/items(category=${entry.key})}" class="text-decoration-none">
+                                <div class="p-2 border rounded-3 d-flex justify-content-between align-items-center bg-light hover-shadow">
+                                    <span class="small fw-semibold text-dark text-truncate" th:text="${entry.key.displayName}">Category</span>
+                                    <span class="badge rounded-pill bg-white text-dark border" th:text="${entry.value}">0</span>
+                                </div>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Designated Campus Custody Desks -->
+            <div class="cf-card">
+                <div class="cf-card-header">
+                    <h5 class="cf-card-title small text-uppercase text-muted">
+                        <i class="bi bi-geo-alt text-primary"></i> Designated Custody Desks
+                    </h5>
+                </div>
+                <div class="cf-card-body p-3 small">
+                    <div class="d-flex align-items-start gap-2 mb-2 pb-2 border-bottom">
+                        <div class="cf-icon-well cf-icon-well-teal" style="width: 32px; height: 32px; font-size: 0.9rem;">
+                            <i class="bi bi-shield-check"></i>
+                        </div>
+                        <div>
+                            <strong class="d-block text-dark">Main Security Gate 1 Booth</strong>
+                            <span class="text-muted">Open 24/7 &bull; For electronic gadgets, identity cards &amp; wallets</span>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-start gap-2">
+                        <div class="cf-icon-well cf-icon-well-amber" style="width: 32px; height: 32px; font-size: 0.9rem;">
+                            <i class="bi bi-building"></i>
+                        </div>
+                        <div>
+                            <strong class="d-block text-dark">Central Library Circulation Desk</strong>
+                            <span class="text-muted">Mon–Sat 8am–8pm &bull; For textbooks, stationery &amp; umbrellas</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </main>

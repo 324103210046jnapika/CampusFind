@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -21,6 +22,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -34,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@WithMockUser(username = "admin@campusfind.edu", roles = {"ADMIN", "STUDENT"})
 class ItemWebControllerTests {
 
     @Autowired
@@ -107,6 +110,7 @@ class ItemWebControllerTests {
     @DisplayName("POST /items/report/lost with valid inputs creates item and redirects")
     void submitReportLostSuccess() throws Exception {
         mockMvc.perform(post("/items/report/lost")
+                        .with(csrf())
                         .param("title", "Blue Umbrella with Wooden Handle")
                         .param("category", "CLOTHING_ACCESSORIES")
                         .param("description", "Navy blue full length umbrella left in Seminar Hall 1")
@@ -123,6 +127,7 @@ class ItemWebControllerTests {
     @DisplayName("POST /items/report/lost with blank title fails validation and re-renders form")
     void submitReportLostValidationFailure() throws Exception {
         mockMvc.perform(post("/items/report/lost")
+                        .with(csrf())
                         .param("title", "   ")
                         .param("category", "ELECTRONICS")
                         .param("description", "Some description")
@@ -147,6 +152,7 @@ class ItemWebControllerTests {
     @DisplayName("POST /items/report/found with valid inputs creates item and redirects")
     void submitReportFoundSuccess() throws Exception {
         mockMvc.perform(post("/items/report/found")
+                        .with(csrf())
                         .param("title", "Hostel Key Ring with 3 Keys")
                         .param("category", "KEYS")
                         .param("description", "Brass keys on a red ring found at canteen")
@@ -183,6 +189,7 @@ class ItemWebControllerTests {
     @DisplayName("POST /items/{id}/status with valid transition updates status and redirects")
     void updateStatusValidTransitionSuccess() throws Exception {
         mockMvc.perform(post("/items/{id}/status", testLostItem.getId())
+                        .with(csrf())
                         .param("newStatus", "POTENTIALLY_FOUND")
                         .param("changedBy", "Security Desk Officer")
                         .param("remarks", "Match identified with item at reception"))
@@ -199,6 +206,7 @@ class ItemWebControllerTests {
     void updateStatusInvalidTransitionRejection() throws Exception {
         // LOST item cannot transition to CLAIMED
         mockMvc.perform(post("/items/{id}/status", testLostItem.getId())
+                        .with(csrf())
                         .param("newStatus", "CLAIMED")
                         .param("changedBy", "Admin")
                         .param("remarks", "Illegal transition"))
@@ -223,6 +231,7 @@ class ItemWebControllerTests {
 
         mockMvc.perform(multipart("/items/report/lost")
                         .file(photo)
+                        .with(csrf())
                         .param("title", "Casio Scientific Calculator fx-991EX")
                         .param("category", "ELECTRONICS")
                         .param("description", "White scientific calculator in cover")
@@ -262,6 +271,7 @@ class ItemWebControllerTests {
 
         mockMvc.perform(multipart("/items/report/lost")
                         .file(photo)
+                        .with(csrf())
                         .param("title", "Tracked Item with Photo")
                         .param("category", "ELECTRONICS")
                         .param("description", "Description")
@@ -292,6 +302,7 @@ class ItemWebControllerTests {
     @DisplayName("POST /items/{id}/status to VERIFYING_OWNERSHIP records proof method in remarks")
     void updateStatusToVerifyingOwnershipWithProof() throws Exception {
         mockMvc.perform(post("/items/{id}/status", testLostItem.getId())
+                        .with(csrf())
                         .param("newStatus", "VERIFYING_OWNERSHIP")
                         .param("verificationProofType", "Student ID + Screen Passcode")
                         .param("changedBy", "Officer Raman")

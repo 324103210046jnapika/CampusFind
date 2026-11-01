@@ -14,7 +14,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-campusfind_db}
       POSTGRES_USER: ${POSTGRES_USER:-campusfind_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-campusfind_secure_pwd}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
       - "5433:5432"
     volumes:
@@ -44,9 +44,11 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-db:5432/${POSTGRES_DB:-campusfind_db}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-campusfind_user}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-campusfind_secure_pwd}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       SERVER_PORT: 8080
       APP_UPLOAD_DIR: /app/uploads/items
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@campusfind.edu}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     ports:
       - "8085:8080"
     volumes:

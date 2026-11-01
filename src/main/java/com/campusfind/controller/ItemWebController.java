@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.io.IOException;
+import java.security.Principal;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -90,9 +91,13 @@ public class ItemWebController {
     }
 
     @GetMapping("/report/lost")
-    public String showReportLostForm(Model model) {
+    public String showReportLostForm(Model model, Principal principal) {
         if (!model.containsAttribute("itemForm")) {
-            model.addAttribute("itemForm", new ItemReportForm(ReportType.LOST));
+            ItemReportForm form = new ItemReportForm(ReportType.LOST);
+            if (principal != null) {
+                form.setReporterEmail(principal.getName());
+            }
+            model.addAttribute("itemForm", form);
         }
         model.addAttribute("categories", ItemCategory.values());
         return "items/report-lost";
@@ -102,7 +107,8 @@ public class ItemWebController {
     public String submitReportLostForm(@Valid @ModelAttribute("itemForm") ItemReportForm form,
                                        BindingResult bindingResult,
                                        RedirectAttributes redirectAttributes,
-                                       Model model) {
+                                       Model model,
+                                       Principal principal) {
         form.setReportType(ReportType.LOST);
 
         String imagePath = null;
@@ -123,6 +129,9 @@ public class ItemWebController {
 
         Item item = form.toEntity();
         item.setImagePath(imagePath);
+        if (principal != null && (item.getReporterEmail() == null || item.getReporterEmail().isBlank())) {
+            item.setReporterEmail(principal.getName());
+        }
         Item savedItem = itemService.reportItem(item, form.getInitialRemarks());
         redirectAttributes.addFlashAttribute("successMessage",
                 "Lost item successfully reported! Reference Ticket #" + savedItem.getId());
@@ -130,9 +139,13 @@ public class ItemWebController {
     }
 
     @GetMapping("/report/found")
-    public String showReportFoundForm(Model model) {
+    public String showReportFoundForm(Model model, Principal principal) {
         if (!model.containsAttribute("itemForm")) {
-            model.addAttribute("itemForm", new ItemReportForm(ReportType.FOUND));
+            ItemReportForm form = new ItemReportForm(ReportType.FOUND);
+            if (principal != null) {
+                form.setReporterEmail(principal.getName());
+            }
+            model.addAttribute("itemForm", form);
         }
         model.addAttribute("categories", ItemCategory.values());
         return "items/report-found";
@@ -142,7 +155,8 @@ public class ItemWebController {
     public String submitReportFoundForm(@Valid @ModelAttribute("itemForm") ItemReportForm form,
                                         BindingResult bindingResult,
                                         RedirectAttributes redirectAttributes,
-                                        Model model) {
+                                        Model model,
+                                        Principal principal) {
         form.setReportType(ReportType.FOUND);
 
         String imagePath = null;
@@ -163,6 +177,9 @@ public class ItemWebController {
 
         Item item = form.toEntity();
         item.setImagePath(imagePath);
+        if (principal != null && (item.getReporterEmail() == null || item.getReporterEmail().isBlank())) {
+            item.setReporterEmail(principal.getName());
+        }
         Item savedItem = itemService.reportItem(item, form.getInitialRemarks());
         redirectAttributes.addFlashAttribute("successMessage",
                 "Found item successfully registered! Reference Ticket #" + savedItem.getId());
@@ -194,7 +211,8 @@ public class ItemWebController {
     public String updateStatus(@PathVariable Long id,
                                @Valid @ModelAttribute("statusForm") ItemStatusUpdateForm form,
                                BindingResult bindingResult,
-                               RedirectAttributes redirectAttributes) {
+                               RedirectAttributes redirectAttributes,
+                               Principal principal) {
         if (bindingResult.hasErrors()) {
             String errorMsg = bindingResult.getFieldError() != null
                     ? bindingResult.getFieldError().getDefaultMessage()
@@ -212,7 +230,12 @@ public class ItemWebController {
                         : proofPrefix.trim();
             }
 
-            itemService.updateItemStatus(id, form.getNewStatus(), finalRemarks, form.getChangedBy());
+            String actor = form.getChangedBy();
+            if ((actor == null || actor.isBlank() || "SYSTEM".equalsIgnoreCase(actor)) && principal != null) {
+                actor = principal.getName();
+            }
+
+            itemService.updateItemStatus(id, form.getNewStatus(), finalRemarks, actor);
             redirectAttributes.addFlashAttribute("successMessage",
                     "Item status updated successfully to " + form.getNewStatus().getDisplayName());
         } catch (InvalidStatusTransitionException ex) {

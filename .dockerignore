@@ -4,7 +4,9 @@
 .git/
 .gitignore
 .gitattributes
-target/
+target/*
+!target/*.jar
+!target/campusfind-*.jar
 *.log
 logs/
 .idea/

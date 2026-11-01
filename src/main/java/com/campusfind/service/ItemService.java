@@ -87,4 +87,34 @@ public interface ItemService {
      * Counts items by category.
      */
     long countByCategory(ItemCategory category);
+
+    /**
+     * Retrieves the most recent system-wide audit activity logs.
+     */
+    List<ItemHistory> getRecentGlobalActivity();
+
+    /**
+     * Retrieves items currently undergoing custody review or ownership verification.
+     */
+    List<Item> getVerificationQueue();
+
+    /**
+     * Retrieves items reported by a specific user.
+     */
+    List<Item> getItemsReportedByUser(Long userId, String email);
+
+    /**
+     * Counts items reported by a specific user.
+     */
+    long countItemsReportedByUser(Long userId, String email);
+
+    /**
+     * Returns item count distribution across all ItemStatus states.
+     */
+    java.util.Map<ItemStatus, Long> getStatusDistribution();
+
+    /**
+     * Returns item count distribution across ReportType categories.
+     */
+    java.util.Map<ReportType, Long> getReportTypeDistribution();
 }

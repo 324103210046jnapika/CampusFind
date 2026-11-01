@@ -163,4 +163,48 @@ public class ItemServiceImpl implements ItemService {
     public long countByCategory(ItemCategory category) {
         return itemRepository.countByCategory(category);
     }
+
+    @Override
+    public List<ItemHistory> getRecentGlobalActivity() {
+        return itemHistoryRepository.findTop6ByOrderByChangedAtDesc();
+    }
+
+    @Override
+    public List<Item> getVerificationQueue() {
+        return itemRepository.findTop5ByStatusInOrderByUpdatedAtDesc(
+                java.util.Arrays.asList(
+                        ItemStatus.VERIFYING_OWNERSHIP,
+                        ItemStatus.CLAIMED,
+                        ItemStatus.POTENTIALLY_FOUND
+                )
+        );
+    }
+
+    @Override
+    public List<Item> getItemsReportedByUser(Long userId, String email) {
+        return itemRepository.findByReporterIdOrReporterEmailIgnoreCaseOrderByCreatedAtDesc(userId, email);
+    }
+
+    @Override
+    public long countItemsReportedByUser(Long userId, String email) {
+        return itemRepository.countByReporterIdOrReporterEmailIgnoreCase(userId, email);
+    }
+
+    @Override
+    public java.util.Map<ItemStatus, Long> getStatusDistribution() {
+        java.util.Map<ItemStatus, Long> distribution = new java.util.LinkedHashMap<>();
+        for (ItemStatus s : ItemStatus.values()) {
+            distribution.put(s, itemRepository.countByStatus(s));
+        }
+        return distribution;
+    }
+
+    @Override
+    public java.util.Map<ReportType, Long> getReportTypeDistribution() {
+        java.util.Map<ReportType, Long> distribution = new java.util.LinkedHashMap<>();
+        for (ReportType rt : ReportType.values()) {
+            distribution.put(rt, itemRepository.countByReportType(rt));
+        }
+        return distribution;
+    }
 }

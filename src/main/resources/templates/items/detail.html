@@ -1,197 +1,223 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title th:text="${item.title} + ' — Details — CampusFind'">Item Details — CampusFind</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <style>
-        body { background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
-    </style>
-</head>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" lang="en">
+<head th:replace="~{layout/navbar :: head(${item.title} + ' — Ticket #' + ${item.id})}"></head>
 <body>
 
 <div th:replace="~{layout/navbar :: navbar}"></div>
 <div th:replace="~{layout/navbar :: alerts}"></div>
 
-<main class="container my-4" style="max-width: 950px;">
+<main class="container my-3" style="max-width: 960px;">
     <!-- Breadcrumb -->
-    <nav aria-label="breadcrumb" class="mb-3">
-        <ol class="breadcrumb">
+    <nav aria-label="breadcrumb" class="mb-2">
+        <ol class="breadcrumb small">
             <li class="breadcrumb-item"><a th:href="@{/}" class="text-decoration-none">Dashboard</a></li>
-            <li class="breadcrumb-item"><a th:href="@{/items}" class="text-decoration-none">Items</a></li>
+            <li class="breadcrumb-item"><a th:href="@{/items}" class="text-decoration-none">Catalog</a></li>
             <li class="breadcrumb-item active" aria-current="page" th:text="'Ticket #' + ${item.id}">Ticket #1</li>
         </ol>
     </nav>
 
-    <!-- Item Header Card -->
-    <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
-        <div class="card-body p-4">
-            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start mb-3">
+    <!-- Item Header & Main Evidence Card -->
+    <div class="cf-card mb-4">
+        <div class="cf-card-header bg-white py-3 border-bottom">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
                 <div>
-                    <div class="d-flex align-items-center gap-2 mb-2">
-                        <span class="badge bg-secondary" th:text="'Ref Ticket #' + ${item.id}">#1</span>
-                        <span th:if="${item.reportType.name() == 'LOST'}" class="badge bg-warning text-dark">
-                            <i class="bi bi-search me-1"></i> Lost Report
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <span class="cf-badge cf-badge-ref" th:text="'Ticket #' + ${item.id}">#1</span>
+                        <span th:if="${item.reportType.name() == 'LOST'}" class="cf-badge cf-badge-lost">
+                            <i class="bi bi-search"></i> Lost Report
                         </span>
-                        <span th:if="${item.reportType.name() == 'FOUND'}" class="badge bg-info text-dark">
-                            <i class="bi bi-box-seam me-1"></i> Found Item
+                        <span th:if="${item.reportType.name() == 'FOUND'}" class="cf-badge cf-badge-found">
+                            <i class="bi bi-box-seam"></i> Found Item
                         </span>
-                        <span th:switch="${item.status.name()}" class="badge">
-                            <span th:case="'REPORTED_LOST'" class="badge bg-warning text-dark">Reported Lost</span>
-                            <span th:case="'REPORTED_FOUND'" class="badge bg-info text-dark">Reported Found</span>
-                            <span th:case="'POTENTIALLY_FOUND'" class="badge bg-primary">Potentially Found</span>
-                            <span th:case="'CLAIMED'" class="badge bg-primary">Claimed (Verifying)</span>
-                            <span th:case="'VERIFYING_OWNERSHIP'" class="badge bg-info text-dark">Verifying Ownership</span>
-                            <span th:case="'RETURNED'" class="badge bg-success">Returned to Owner</span>
-                            <span th:case="'CANCELLED'" class="badge bg-secondary">Report Cancelled</span>
-                            <span th:case="'UNCLAIMED_DISPOSED'" class="badge bg-dark">Disposed / Donated</span>
+                        <span th:switch="${item.status.name()}">
+                            <span th:case="'REPORTED_LOST'" class="cf-badge cf-badge-lost">Reported Lost</span>
+                            <span th:case="'REPORTED_FOUND'" class="cf-badge cf-badge-found">Reported Found</span>
+                            <span th:case="'POTENTIALLY_FOUND'" class="cf-badge cf-badge-potentially-found">Potentially Found</span>
+                            <span th:case="'CLAIMED'" class="cf-badge cf-badge-claimed">Claimed (Verifying)</span>
+                            <span th:case="'VERIFYING_OWNERSHIP'" class="cf-badge cf-badge-verifying">Verifying Ownership</span>
+                            <span th:case="'RETURNED'" class="cf-badge cf-badge-returned">Returned to Owner</span>
+                            <span th:case="'CANCELLED'" class="cf-badge cf-badge-cancelled">Report Cancelled</span>
+                            <span th:case="'UNCLAIMED_DISPOSED'" class="cf-badge cf-badge-disposed">Disposed / Donated</span>
                         </span>
                     </div>
-                    <h2 class="h3 fw-bold text-dark mb-0" th:text="${item.title}">Item Title</h2>
+                    <h1 class="h4 fw-bold mb-0" style="color: var(--cf-navy-950);" th:text="${item.title}">
+                        Item Title
+                    </h1>
                 </div>
-                <div class="mt-3 mt-md-0">
-                    <a th:href="@{/items}" class="btn btn-outline-secondary btn-sm">
+                <div>
+                    <a th:href="@{/items}" class="btn btn-sm btn-cf-outline">
                         <i class="bi bi-arrow-left me-1"></i> Back to Catalog
                     </a>
                 </div>
             </div>
+        </div>
 
-            <!-- Custody Location Alert (for Found Items) -->
+        <div class="cf-card-body p-4">
+            <!-- Physical Custody Banner (Found Items) -->
             <div th:if="${item.custodyLocation != null and !item.custodyLocation.isEmpty()}"
-                 class="alert alert-info border-info d-flex align-items-center mb-4">
-                <i class="bi bi-geo-alt-fill fs-3 text-info me-3"></i>
+                 class="p-3 rounded-4 mb-4 d-flex align-items-center gap-3 border"
+                 style="background-color: var(--cf-teal-50); border-color: var(--cf-teal-200) !important;">
+                <div class="cf-icon-well cf-icon-well-teal" style="width: 44px; height: 44px; font-size: 1.25rem;">
+                    <i class="bi bi-geo-alt-fill"></i>
+                </div>
                 <div>
-                    <h6 class="fw-bold mb-0">Current Physical Custody Point:</h6>
-                    <span class="fs-6" th:text="${item.custodyLocation}">Main Security Gate 1 Booth</span>
-                    <div class="small text-muted">Claimants should present valid college identification at this desk to inspect and retrieve this item.</div>
+                    <span class="small text-uppercase fw-bold d-block" style="color: var(--cf-teal-800); font-size: 0.72rem; letter-spacing: 0.05em;">Physical Custody Point</span>
+                    <strong class="fs-6 text-dark" th:text="${item.custodyLocation}">Main Security Gate 1 Booth</strong>
+                    <div class="small text-muted">Claimants must present valid student identification or proof of ownership at this desk.</div>
                 </div>
             </div>
 
-            <!-- Item Photo and Evidence Row -->
+            <!-- Evidence Showcase: Photo & Metadata Grid -->
             <div class="row g-4 mb-4">
-                <div th:if="${item.imagePath != null and !item.imagePath.isEmpty()}" class="col-md-4 text-center">
-                    <div class="p-2 border rounded bg-light">
-                        <img th:src="@{/items/{id}/photo(id=${item.id})}"
-                             class="img-fluid rounded shadow-sm"
-                             style="max-height: 220px; object-fit: contain;"
+                <!-- Photo Column -->
+                <div class="col-md-5 text-center">
+                    <div class="p-3 border rounded-4 bg-light d-flex flex-column align-items-center justify-content-center" style="min-height: 240px;">
+                        <img th:if="${item.imagePath != null and !item.imagePath.isEmpty()}"
+                             th:src="@{/items/{id}/photo(id=${item.id})}"
+                             class="img-fluid rounded-3 border shadow-sm"
+                             style="max-height: 240px; object-fit: contain;"
                              alt="Item Photo Evidence">
-                        <div class="small text-muted mt-2">
-                            <i class="bi bi-image me-1"></i>Verified Photo Evidence
+                        <div th:if="${item.imagePath != null and !item.imagePath.isEmpty()}" class="small text-muted mt-2">
+                            <i class="bi bi-shield-check text-success me-1"></i> Verified Photo Evidence
+                        </div>
+                        <div th:unless="${item.imagePath != null and !item.imagePath.isEmpty()}" class="py-4 text-center text-muted">
+                            <i th:if="${item.category.name() == 'ELECTRONICS'}" class="bi bi-laptop fs-1 text-secondary"></i>
+                            <i th:if="${item.category.name() == 'IDENTITY_CARDS'}" class="bi bi-person-vcard fs-1 text-secondary"></i>
+                            <i th:if="${item.category.name() == 'KEYS'}" class="bi bi-key fs-1 text-secondary"></i>
+                            <i th:if="${item.category.name() == 'BOOKS_STATIONERY'}" class="bi bi-book fs-1 text-secondary"></i>
+                            <i th:if="${item.category.name() == 'BAGS_WALLETS'}" class="bi bi-wallet2 fs-1 text-secondary"></i>
+                            <i th:if="${item.category.name() == 'CLOTHING_ACCESSORIES'}" class="bi bi-watch fs-1 text-secondary"></i>
+                            <i th:if="${item.category.name() == 'OTHERS' or item.category.name() == 'OTHER'}" class="bi bi-box fs-1 text-secondary"></i>
+                            <div class="small fw-semibold mt-2 text-secondary">No Photo Uploaded</div>
+                            <div class="small text-muted" style="font-size: 0.75rem;">Verified by physical distinguishing marks</div>
                         </div>
                     </div>
                 </div>
 
-                <div th:class="${item.imagePath != null and !item.imagePath.isEmpty()} ? 'col-md-8' : 'col-12'">
-                    <!-- Key Details Grid -->
-                    <div class="row g-3 py-3 border bg-light rounded-3 mb-3 p-2">
-                        <div class="col-6 col-md-3">
-                            <span class="text-muted small d-block">Category</span>
-                            <span class="fw-semibold text-dark" th:text="${item.category.displayName}">Electronics</span>
+                <!-- Attributes & Evidence Column -->
+                <div class="col-md-7">
+                    <div class="row g-2 p-3 bg-light rounded-4 border mb-3">
+                        <div class="col-6">
+                            <span class="small text-muted d-block">Category</span>
+                            <span class="fw-bold text-dark" th:text="${item.category.displayName}">Category</span>
                         </div>
-                        <div class="col-6 col-md-3">
-                            <span class="text-muted small d-block">Campus Location</span>
-                            <span class="fw-semibold text-dark" th:text="${item.location}">CSE Lab 3</span>
+                        <div class="col-6">
+                            <span class="small text-muted d-block">Campus Facility</span>
+                            <span class="fw-bold text-dark" th:text="${item.location}">Location</span>
                         </div>
-                        <div class="col-6 col-md-3">
-                            <span class="text-muted small d-block">Incident Timestamp</span>
-                            <span class="fw-semibold text-dark" th:text="${#temporals.format(item.dateEvent, 'dd MMM yyyy, HH:mm')}">Date</span>
+                        <div class="col-6">
+                            <span class="small text-muted d-block">Incident Timestamp</span>
+                            <span class="fw-semibold text-dark small" th:text="${#temporals.format(item.dateEvent, 'dd MMM yyyy, HH:mm')}">Date</span>
                         </div>
-                        <div class="col-6 col-md-3">
-                            <span class="text-muted small d-block">Reporter / Officer</span>
-                            <span class="fw-semibold text-dark" th:text="${item.reporterName}">Reporter</span>
+                        <div class="col-6">
+                            <span class="small text-muted d-block">Intake Recorded By</span>
+                            <span class="fw-semibold text-dark small" th:text="${item.reporterName}">Reporter</span>
                         </div>
                     </div>
 
-                    <!-- Physical Evidence Grid (Brand, Color, Location Details) -->
-                    <div class="row g-3 py-2 border rounded-3 bg-white mb-2 p-2"
+                    <!-- Physical Characteristics (Brand, Color, Micro-Location) -->
+                    <div class="p-3 border rounded-4 bg-white mb-2"
                          th:if="${(item.brand != null and !item.brand.isEmpty()) or (item.primaryColor != null and !item.primaryColor.isEmpty()) or (item.specificLocationDetails != null and !item.specificLocationDetails.isEmpty())}">
-                        <div class="col-6 col-md-4" th:if="${item.brand != null and !item.brand.isEmpty()}">
-                            <span class="text-muted small d-block">Brand / Make</span>
-                            <span class="fw-semibold text-dark" th:text="${item.brand}">Apple</span>
+                        <div class="small fw-bold text-uppercase text-muted mb-2" style="font-size: 0.72rem;">Physical Characteristics</div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <span th:if="${item.brand != null and !item.brand.isEmpty()}" class="cf-evidence-pill">
+                                Brand / Make: <strong th:text="${item.brand}">Brand</strong>
+                            </span>
+                            <span th:if="${item.primaryColor != null and !item.primaryColor.isEmpty()}" class="cf-evidence-pill">
+                                Color / Finish: <strong th:text="${item.primaryColor}">Color</strong>
+                            </span>
+                            <span th:if="${item.specificLocationDetails != null and !item.specificLocationDetails.isEmpty()}" class="cf-evidence-pill">
+                                Micro-Spot: <strong th:text="${item.specificLocationDetails}">Spot</strong>
+                            </span>
                         </div>
-                        <div class="col-6 col-md-4" th:if="${item.primaryColor != null and !item.primaryColor.isEmpty()}">
-                            <span class="text-muted small d-block">Primary Color</span>
-                            <span class="fw-semibold text-dark" th:text="${item.primaryColor}">Silver</span>
+                    </div>
+
+                    <!-- Distinguishing Marks -->
+                    <div class="p-3 border rounded-4 bg-white"
+                         th:if="${item.distinguishingFeatures != null and !item.distinguishingFeatures.isEmpty()}">
+                        <div class="small fw-bold text-uppercase text-success mb-1" style="font-size: 0.72rem;">
+                            <i class="bi bi-fingerprint me-1"></i> Unique Distinguishing Marks
                         </div>
-                        <div class="col-12 col-md-4" th:if="${item.specificLocationDetails != null and !item.specificLocationDetails.isEmpty()}">
-                            <span class="text-muted small d-block">Micro-Location Spot</span>
-                            <span class="fw-semibold text-dark" th:text="${item.specificLocationDetails}">Desk Row 3</span>
+                        <div class="small text-dark" style="white-space: pre-line;" th:text="${item.distinguishingFeatures}">
+                            Features...
                         </div>
                     </div>
                 </div>
             </div>
 
             <!-- Description -->
-            <div class="mb-3">
-                <h6 class="fw-bold text-dark mb-2"><i class="bi bi-card-text text-primary me-2"></i>Item Description</h6>
-                <div class="p-3 bg-light rounded-2 border text-dark" style="white-space: pre-line;" th:text="${item.description}">
+            <div class="mb-4">
+                <h6 class="fw-bold mb-2 small text-uppercase" style="color: var(--cf-navy-800); font-size: 0.78rem;">
+                    <i class="bi bi-card-text text-primary me-1"></i> Intake Description
+                </h6>
+                <div class="p-3 bg-light rounded-3 border text-dark small" style="white-space: pre-line;" th:text="${item.description}">
                     Description goes here...
                 </div>
             </div>
 
-            <!-- Distinguishing Features -->
-            <div class="mb-4" th:if="${item.distinguishingFeatures != null and !item.distinguishingFeatures.isEmpty()}">
-                <h6 class="fw-bold text-dark mb-2">
-                    <i class="bi bi-fingerprint text-success me-2"></i>Distinguishing Features &amp; Marks
-                </h6>
-                <div class="p-3 bg-light rounded-2 border text-dark" style="white-space: pre-line;" th:text="${item.distinguishingFeatures}">
-                    Features...
+            <!-- Safe Contact Information -->
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 pt-3 border-top small text-muted">
+                <div class="d-flex flex-wrap gap-3">
+                    <span th:if="${item.reporterEmail != null and !item.reporterEmail.isEmpty()}">
+                        <i class="bi bi-envelope me-1"></i> <span th:text="${item.reporterEmail}">email@college.edu</span>
+                    </span>
+                    <span th:if="${item.reporterPhone != null and !item.reporterPhone.isEmpty()}">
+                        <i class="bi bi-telephone me-1"></i> <span th:text="${item.reporterPhone}">9876543210</span>
+                    </span>
                 </div>
-            </div>
-
-            <!-- Safe Contact Details -->
-            <div class="small text-muted border-top pt-3 d-flex flex-wrap gap-4">
-                <span th:if="${item.reporterEmail != null and !item.reporterEmail.isEmpty()}">
-                    <i class="bi bi-envelope me-1"></i> <span th:text="${item.reporterEmail}">email@college.edu</span>
-                </span>
-                <span th:if="${item.reporterPhone != null and !item.reporterPhone.isEmpty()}">
-                    <i class="bi bi-telephone me-1"></i> <span th:text="${item.reporterPhone}">9876543210</span>
-                </span>
-                <span>
-                    <i class="bi bi-clock me-1"></i> Registered on <span th:text="${#temporals.format(item.createdAt, 'dd MMM yyyy, HH:mm')}">Time</span>
-                </span>
+                <div>
+                    <i class="bi bi-clock-history me-1"></i> Logged into system:
+                    <span th:text="${#temporals.format(item.createdAt, 'dd MMM yyyy, HH:mm')}">Time</span>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- Advisory Possible Match Suggestions -->
-    <div class="card border-0 shadow-sm rounded-3 bg-white mb-4" th:if="${matches != null and !matches.isEmpty()}">
-        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
-            <h5 class="card-title fw-bold mb-0">
-                <i class="bi bi-lightning-charge text-warning me-2"></i>Explainable Possible-Match Suggestions
+    <!-- Explainable Match Suggestions (Purely Advisory) -->
+    <div class="cf-card mb-4" th:if="${matches != null and !matches.isEmpty()}">
+        <div class="cf-card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+            <h5 class="cf-card-title">
+                <i class="bi bi-lightning-charge text-warning"></i> Explainable Possible-Match Suggestions
             </h5>
-            <span class="badge bg-warning text-dark border">Purely Advisory &bull; No Auto-Update</span>
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Purely Advisory &bull; No Auto-Update</span>
         </div>
-        <div class="card-body p-4">
+        <div class="cf-card-body p-4">
             <p class="text-muted small mb-3">
-                The recovery matching engine identified potential correlation candidates in opposite report status based on category compatibility, incident timestamp proximity, location overlap, brand, and color.
+                The recovery correlation engine evaluated opposite-type reports across compatible categories, timestamp proximity, campus locations, brand names, and color signatures.
             </p>
-            <div class="list-group list-group-flush border rounded-3">
-                <div th:each="m : ${matches}" class="list-group-item p-3">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
+            <div class="d-flex flex-column gap-3">
+                <div th:each="m : ${matches}" class="cf-match-card">
+                    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-2 mb-2">
                         <div>
-                            <span th:if="${m.isHighConfidence()}" class="badge bg-success me-2" th:text="${m.scorePercentage} + '% High Confidence'">90% Match</span>
-                            <span th:if="${m.isMediumConfidence()}" class="badge bg-warning text-dark me-2" th:text="${m.scorePercentage} + '% Medium Confidence'">60% Match</span>
-                            <span th:if="${!m.isHighConfidence() and !m.isMediumConfidence()}" class="badge bg-secondary me-2" th:text="${m.scorePercentage} + '% Low Confidence'">40% Match</span>
-                            <a th:href="@{/items/{id}(id=${m.candidateItem.id})}" class="fw-bold text-decoration-none text-dark" th:text="${m.candidateItem.title}">
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <span th:if="${m.isHighConfidence()}" class="cf-badge cf-badge-returned fw-bold" th:text="${m.scorePercentage} + '% High Confidence'">90% Match</span>
+                                <span th:if="${m.isMediumConfidence()}" class="cf-badge cf-badge-lost fw-bold" th:text="${m.scorePercentage} + '% Medium Confidence'">60% Match</span>
+                                <span th:if="${!m.isHighConfidence() and !m.isMediumConfidence()}" class="cf-badge cf-badge-cancelled fw-bold" th:text="${m.scorePercentage} + '% Low Confidence'">40% Match</span>
+                                <span class="cf-badge cf-badge-ref" th:text="'Ticket #' + ${m.candidateItem.id}">#4</span>
+                            </div>
+                            <a th:href="@{/items/{id}(id=${m.candidateItem.id})}" class="fw-bold text-decoration-none text-dark fs-6" th:text="${m.candidateItem.title}">
                                 Candidate Item Title
                             </a>
-                            <span class="badge bg-light text-dark border ms-2" th:text="'Ticket #' + ${m.candidateItem.id}">#2</span>
                         </div>
-                        <a th:href="@{/items/{id}(id=${m.candidateItem.id})}" class="btn btn-outline-primary btn-sm">
-                            <i class="bi bi-eye me-1"></i> Inspect Candidate
-                        </a>
+                        <div>
+                            <a th:href="@{/items/{id}(id=${m.candidateItem.id})}" class="btn btn-sm btn-cf-outline">
+                                <i class="bi bi-eye me-1"></i> Inspect Candidate &rarr;
+                            </a>
+                        </div>
                     </div>
+
                     <div class="small text-muted mb-2">
                         <span><i class="bi bi-geo-alt me-1"></i><span th:text="${m.candidateItem.location}">Location</span></span> &bull;
-                        <span><i class="bi bi-calendar me-1"></i><span th:text="${#temporals.format(m.candidateItem.dateEvent, 'dd MMM, HH:mm')}">Date</span></span>
+                        <span><i class="bi bi-calendar3 me-1"></i><span th:text="${#temporals.format(m.candidateItem.dateEvent, 'dd MMM, HH:mm')}">Date</span></span>
+                        <span th:if="${m.candidateItem.custodyLocation != null and !m.candidateItem.custodyLocation.isEmpty()}" class="ms-1">
+                            &bull; <i class="bi bi-shield-check text-teal me-1"></i>Custody: <span th:text="${m.candidateItem.custodyLocation}">Desk</span>
+                        </span>
                     </div>
-                    <!-- Explanation bullet points -->
-                    <div class="bg-light p-2 rounded small">
+
+                    <!-- Correlation Rationale Bullet Points -->
+                    <div class="cf-match-reasons">
                         <strong class="d-block text-secondary mb-1">Correlation Rationale:</strong>
-                        <ul class="mb-0 ps-3">
+                        <ul class="mb-0">
                             <li th:each="reason : ${m.matchReasons}" th:text="${reason}">Reason bullet</li>
                         </ul>
                     </div>
@@ -200,126 +226,178 @@
         </div>
     </div>
 
-    <!-- Status Transition Action Panel -->
-    <div class="card border-0 shadow-sm rounded-3 bg-white mb-4">
-        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
-            <h5 class="card-title fw-bold mb-0">
-                <i class="bi bi-arrow-repeat text-primary me-2"></i>Manage Item Lifecycle &amp; Verification
-            </h5>
-            <span class="badge bg-light text-dark border">State Machine Enforced</span>
-        </div>
-        <div class="card-body p-4">
-            <!-- Case 1: Terminal Status Reached -->
-            <div th:if="${item.status.terminal}" class="alert alert-secondary d-flex align-items-center mb-0">
-                <i class="bi bi-check-circle-fill text-success fs-4 me-3"></i>
-                <div>
-                    <h6 class="fw-bold mb-0">Lifecycle Concluded</h6>
-                    <span>This item is in a terminal status (<strong th:text="${item.status.displayName}">Returned</strong>). No further status modifications are permitted by campus policy.</span>
+    <!-- State Machine & Verification Action Panel (Role-Based Authorization) -->
+    <div class="cf-card mb-4">
+        <!-- Admin View: State Machine Controls -->
+        <div sec:authorize="hasRole('ADMIN')">
+            <div class="cf-card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                <h5 class="cf-card-title">
+                    <i class="bi bi-shield-lock text-primary"></i> Administrative State Machine &amp; Verification
+                </h5>
+                <span class="badge bg-warning text-dark border"><i class="bi bi-key me-1"></i>Staff Authorization</span>
+            </div>
+            <div class="cf-card-body p-4">
+                <!-- Case 1: Terminal Status Reached -->
+                <div th:if="${item.status.terminal}" class="p-3 rounded-4 bg-light border d-flex align-items-center gap-3">
+                    <div class="cf-icon-well cf-icon-well-emerald" style="width: 44px; height: 44px; font-size: 1.25rem;">
+                        <i class="bi bi-check-circle-fill"></i>
+                    </div>
+                    <div>
+                        <h6 class="fw-bold mb-0 text-dark">Lifecycle Concluded</h6>
+                        <span class="small text-muted">
+                            This item has reached its terminal status (<strong th:text="${item.status.displayName}">Returned</strong>). Under campus operations policy, no further state modifications are permitted.
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Case 2: Active Lifecycle (Valid Transitions Available) -->
+                <div th:unless="${item.status.terminal}">
+                    <p class="text-muted small mb-3">
+                        Advance this record along the authorized <strong><span th:text="${item.reportType.displayName}">Lost Item</span></strong> lifecycle. Every transition is permanently audited.
+                    </p>
+
+                    <form th:action="@{/items/{id}/status(id=${item.id})}" th:object="${statusForm}" method="post" class="row g-3">
+                        <!-- Target Status -->
+                        <div class="col-md-3">
+                            <label for="newStatus" class="form-label small fw-semibold">Advance to Status <span class="text-danger">*</span></label>
+                            <select id="newStatus" th:field="*{newStatus}" class="form-select form-select-sm" required>
+                                <option value="">Select Next Status...</option>
+                                <option th:each="st : ${allowedTransitions}"
+                                        th:value="${st}"
+                                        th:text="${st.displayName}">Target Status</option>
+                            </select>
+                        </div>
+
+                        <!-- Verification Proof Method -->
+                        <div class="col-md-3">
+                            <label for="verificationProofType" class="form-label small fw-semibold">Verification Proof Method</label>
+                            <select id="verificationProofType" th:field="*{verificationProofType}" class="form-select form-select-sm">
+                                <option value="">None / General Transition</option>
+                                <option value="Student ID + Screen Passcode">Student ID + Screen Passcode</option>
+                                <option value="Serial Number / Invoice Match">Serial Number / Invoice Match</option>
+                                <option value="Unique Physical Mark / Sticker">Unique Physical Mark / Sticker</option>
+                                <option value="Direct Staff Handover Witnessed">Direct Staff Handover Witnessed</option>
+                            </select>
+                        </div>
+
+                        <!-- Operator / Staff Name -->
+                        <div class="col-md-3">
+                            <label for="changedBy" class="form-label small fw-semibold">Staff Operator Name <span class="text-danger">*</span></label>
+                            <input type="text" id="changedBy" th:field="*{changedBy}" class="form-control form-control-sm"
+                                   placeholder="e.g. Officer Raman" required>
+                        </div>
+
+                        <!-- Remarks -->
+                        <div class="col-md-3">
+                            <label for="remarks" class="form-label small fw-semibold">Audit Notes / Remarks</label>
+                            <input type="text" id="remarks" th:field="*{remarks}" class="form-control form-control-sm"
+                                   placeholder="e.g. Claimant provided college ID card">
+                        </div>
+
+                        <div class="col-12 d-flex justify-content-end pt-2">
+                            <button type="submit" class="btn btn-cf-found">
+                                <i class="bi bi-check2-circle"></i> Update Status &amp; Log Audit
+                            </button>
+                        </div>
+                    </form>
                 </div>
             </div>
+        </div>
 
-            <!-- Case 2: Active Lifecycle (Valid Transitions Available) -->
-            <div th:unless="${item.status.terminal}">
-                <p class="text-muted small mb-3">
-                    Only authorized state transitions conforming to the <strong><span th:text="${item.reportType.displayName}">Lost Item</span></strong> lifecycle are displayed below.
-                </p>
-
-                <form th:action="@{/items/{id}/status(id=${item.id})}" th:object="${statusForm}" method="post" class="row g-3">
-                    <!-- Target Status -->
-                    <div class="col-md-3">
-                        <label for="newStatus" class="form-label fw-semibold small">Advance to Status <span class="text-danger">*</span></label>
-                        <select id="newStatus" th:field="*{newStatus}" class="form-select" required>
-                            <option value="">Select Next Status...</option>
-                            <option th:each="st : ${allowedTransitions}"
-                                    th:value="${st}"
-                                    th:text="${st.displayName}">Target Status</option>
-                        </select>
+        <!-- Student & Visitor View: Custody Information & Claim Guidance -->
+        <div sec:authorize="!hasRole('ADMIN')">
+            <div class="cf-card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                <h5 class="cf-card-title">
+                    <i class="bi bi-shield-check text-teal"></i> Campus Custody &amp; Recovery Guidance
+                </h5>
+                <span class="badge bg-light text-muted border">Student Portal</span>
+            </div>
+            <div class="cf-card-body p-4">
+                <div th:if="${item.reportType.name() == 'FOUND'}" class="row align-items-center g-3">
+                    <div class="col-md-8">
+                        <h6 class="fw-bold text-dark mb-1">
+                            <i class="bi bi-box-seam text-teal me-1"></i> How to Claim This Item
+                        </h6>
+                        <p class="text-muted small mb-2">
+                            This item is catalogued under official campus custody. To claim it, visit the designated custody point with your physical <strong>College Student ID Card</strong>.
+                        </p>
+                        <div class="small p-2 bg-light rounded-3 border">
+                            <strong>Physical Custody Desk:</strong>
+                            <span class="text-dark" th:text="${item.custodyLocation != null and !item.custodyLocation.isEmpty()} ? ${item.custodyLocation} : ${item.location}">Campus Security</span>
+                        </div>
                     </div>
-
-                    <!-- Verification Proof Type (Optional / For Verifying or Returning) -->
-                    <div class="col-md-3">
-                        <label for="verificationProofType" class="form-label fw-semibold small">Verification Proof Method</label>
-                        <select id="verificationProofType" th:field="*{verificationProofType}" class="form-select">
-                            <option value="">Not Applicable / General Update</option>
-                            <option value="Student ID + Screen Passcode">Student ID + Screen Passcode</option>
-                            <option value="Serial Number / Invoice Match">Serial Number / Invoice Match</option>
-                            <option value="Unique Physical Mark / Sticker">Unique Physical Mark / Sticker</option>
-                            <option value="Direct Staff Handover Witnessed">Direct Staff Handover Witnessed</option>
-                        </select>
+                    <div class="col-md-4 text-md-end">
+                        <div class="d-inline-flex flex-column align-items-md-end">
+                            <span class="badge bg-light text-dark border p-2 mb-1">
+                                <i class="bi bi-clock me-1 text-primary"></i> Mon–Sat, 9:00 AM – 5:00 PM
+                            </span>
+                            <small class="text-muted" style="font-size: 0.72rem;">Bring valid Student ID for verification</small>
+                        </div>
                     </div>
+                </div>
 
-                    <!-- Operator Name -->
-                    <div class="col-md-3">
-                        <label for="changedBy" class="form-label fw-semibold small">Operator / Staff Name <span class="text-danger">*</span></label>
-                        <input type="text" id="changedBy" th:field="*{changedBy}" class="form-control"
-                               placeholder="e.g. Officer Raman" required>
+                <div th:if="${item.reportType.name() == 'LOST'}">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="cf-icon-well cf-icon-well-amber" style="width: 44px; height: 44px; font-size: 1.25rem;">
+                            <i class="bi bi-search"></i>
+                        </div>
+                        <div>
+                            <h6 class="fw-bold mb-1 text-dark">Active Lost Property Report</h6>
+                            <p class="text-muted small mb-0">
+                                This missing item notice is actively cross-referenced against all incoming campus turn-ins. When a matching item is handed in to campus custody, you will be notified via your registered email.
+                            </p>
+                        </div>
                     </div>
-
-                    <!-- Remarks -->
-                    <div class="col-md-3">
-                        <label for="remarks" class="form-label fw-semibold small">Audit Notes / Remarks</label>
-                        <input type="text" id="remarks" th:field="*{remarks}" class="form-control"
-                               placeholder="e.g. Claimant provided college ID card">
-                    </div>
-
-                    <div class="col-12 d-flex justify-content-end mt-3">
-                        <button type="submit" class="btn btn-primary fw-semibold px-4">
-                            <i class="bi bi-check2-circle me-1"></i> Update Status
-                        </button>
-                    </div>
-                </form>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- Chronological Audit Timeline Table -->
-    <div class="card border-0 shadow-sm rounded-3 bg-white">
-        <div class="card-header bg-white py-3 border-bottom">
-            <h5 class="card-title fw-bold mb-0">
-                <i class="bi bi-journal-text text-primary me-2"></i>Audit History &amp; Activity Timeline
+    <!-- Chronological Chain of Custody Timeline -->
+    <div class="cf-card mb-4">
+        <div class="cf-card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+            <h5 class="cf-card-title">
+                <i class="bi bi-clock-history text-secondary"></i> Chain-of-Custody Audit Timeline
             </h5>
+            <span class="cf-badge cf-badge-ref" th:text="${#lists.size(histories)} + ' Events'">1 Event</span>
         </div>
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                <tr>
-                    <th scope="col" style="width: 190px;">Timestamp</th>
-                    <th scope="col">Previous Status</th>
-                    <th scope="col">New Status</th>
-                    <th scope="col">Remarks / Reason</th>
-                    <th scope="col">Updated By</th>
-                </tr>
-                </thead>
-                <tbody>
-                <tr th:each="hist : ${histories}">
-                    <td>
-                        <span class="small text-muted font-monospace"
-                              th:text="${#temporals.format(hist.changedAt, 'dd MMM yyyy, HH:mm:ss')}">Timestamp</span>
-                    </td>
-                    <td>
-                        <span class="badge bg-light text-dark border" th:text="${hist.previousStatus.displayName}">Previous</span>
-                    </td>
-                    <td>
-                        <span th:switch="${hist.newStatus.name()}" class="badge">
-                            <span th:case="'REPORTED_LOST'" class="badge bg-warning text-dark">Reported Lost</span>
-                            <span th:case="'REPORTED_FOUND'" class="badge bg-info text-dark">Reported Found</span>
-                            <span th:case="'POTENTIALLY_FOUND'" class="badge bg-primary">Potentially Found</span>
-                            <span th:case="'CLAIMED'" class="badge bg-primary">Claimed</span>
-                            <span th:case="'VERIFYING_OWNERSHIP'" class="badge bg-info text-dark">Verifying Ownership</span>
-                            <span th:case="'RETURNED'" class="badge bg-success">Returned</span>
-                            <span th:case="'CANCELLED'" class="badge bg-secondary">Cancelled</span>
-                            <span th:case="'UNCLAIMED_DISPOSED'" class="badge bg-dark">Disposed</span>
-                        </span>
-                    </td>
-                    <td>
-                        <span class="small text-dark" th:text="${hist.remarks}">Remarks</span>
-                    </td>
-                    <td>
-                        <span class="small fw-semibold text-secondary" th:text="${hist.changedBy}">Operator</span>
-                    </td>
-                </tr>
-                </tbody>
-            </table>
+        <div class="cf-card-body p-4">
+            <div class="cf-timeline">
+                <div class="cf-timeline-item" th:each="hist : ${histories}">
+                    <div class="cf-timeline-dot"></div>
+                    <div class="cf-timeline-content">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-1 border-bottom">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="cf-badge cf-badge-cancelled" th:text="${hist.previousStatus.displayName}">Previous</span>
+                                <i class="bi bi-arrow-right text-muted small"></i>
+                                <span th:switch="${hist.newStatus.name()}">
+                                    <span th:case="'REPORTED_LOST'" class="cf-badge cf-badge-lost">Reported Lost</span>
+                                    <span th:case="'REPORTED_FOUND'" class="cf-badge cf-badge-found">Reported Found</span>
+                                    <span th:case="'POTENTIALLY_FOUND'" class="cf-badge cf-badge-potentially-found">Potentially Found</span>
+                                    <span th:case="'CLAIMED'" class="cf-badge cf-badge-claimed">Claimed</span>
+                                    <span th:case="'VERIFYING_OWNERSHIP'" class="cf-badge cf-badge-verifying">Verifying Ownership</span>
+                                    <span th:case="'RETURNED'" class="cf-badge cf-badge-returned">Returned</span>
+                                    <span th:case="'CANCELLED'" class="cf-badge cf-badge-cancelled">Cancelled</span>
+                                    <span th:case="'UNCLAIMED_DISPOSED'" class="cf-badge cf-badge-disposed">Disposed</span>
+                                </span>
+                            </div>
+                            <div class="small text-muted">
+                                <i class="bi bi-clock me-1"></i>
+                                <span th:text="${#temporals.format(hist.changedAt, 'dd MMM yyyy, HH:mm:ss')}">Timestamp</span>
+                            </div>
+                        </div>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                            <div class="text-dark" th:text="${hist.remarks}">
+                                Remarks go here...
+                            </div>
+                            <div class="text-muted fw-semibold">
+                                <i class="bi bi-person-badge me-1"></i>
+                                <span th:text="${hist.changedBy}">Operator</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </main>

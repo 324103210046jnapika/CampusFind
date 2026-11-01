@@ -1,34 +1,27 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Error — CampusFind</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <style>
-        body { background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
-    </style>
-</head>
+<head th:replace="~{layout/navbar :: head('Server Error')}"></head>
 <body>
 
 <div th:replace="~{layout/navbar :: navbar}"></div>
 
-<main class="container my-5 text-center" style="max-width: 600px;">
-    <div class="card border-0 shadow-sm rounded-4 p-5 bg-white">
-        <div class="text-danger mb-3">
-            <i class="bi bi-exclamation-triangle display-1"></i>
+<main class="container my-5 text-center" style="max-width: 560px;">
+    <div class="cf-card p-5">
+        <div class="d-flex justify-content-center mb-3">
+            <span class="cf-icon-well cf-icon-well-rose" style="width: 72px; height: 72px; font-size: 2rem;">
+                <i class="bi bi-exclamation-triangle"></i>
+            </span>
         </div>
-        <h1 class="display-5 fw-bold text-dark" th:text="${errorCode ?: '500'}">500</h1>
-        <h4 class="fw-semibold text-secondary mb-3" th:text="${errorTitle ?: 'Operation Failed'}">Server Error</h4>
-        <p class="text-muted mb-4" th:text="${errorMessage ?: 'An unexpected issue occurred while processing your request.'}">
-            An unexpected error occurred.
+        <span class="badge rounded-pill text-bg-danger px-3 py-1 mb-2 fw-semibold" th:text="'Error ' + (${errorCode ?: '500'})">Error 500</span>
+        <h2 class="fw-bold mb-2 text-dark" th:text="${errorTitle ?: 'Operation Interrupted'}">Operation Interrupted</h2>
+        <p class="text-secondary small mb-4" th:text="${errorMessage ?: 'An unexpected issue occurred while processing this recovery request.'}">
+            An unexpected error occurred while processing this recovery request.
         </p>
-        <div class="d-flex justify-content-center gap-3">
-            <a th:href="@{/}" class="btn btn-primary px-4">
-                <i class="bi bi-house-door me-1"></i> Dashboard
+        <div class="d-flex justify-content-center gap-2">
+            <a th:href="@{/}" class="btn btn-cf-found px-4">
+                <i class="bi bi-house-door me-1"></i> Recovery Central
             </a>
-            <a th:href="@{/items}" class="btn btn-outline-secondary px-4">
+            <a th:href="@{/items}" class="btn btn-cf-outline px-4">
                 <i class="bi bi-grid me-1"></i> Browse Catalog
             </a>
         </div>

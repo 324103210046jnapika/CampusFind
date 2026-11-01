@@ -83,3 +83,7 @@ h2-data/
 
 # Jenkins Inbound Agent Working Directory
 agent-workdir/
+# Uploaded user files and local runtime data
+uploads/
+*.db
+*.sqlite

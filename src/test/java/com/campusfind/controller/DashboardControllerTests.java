@@ -32,7 +32,10 @@ class DashboardControllerTests {
                 .andExpect(model().attributeExists("foundCount"))
                 .andExpect(model().attributeExists("resolvedCount"))
                 .andExpect(model().attributeExists("categoryCounts"))
-                .andExpect(model().attributeExists("recentItems"));
+                .andExpect(model().attributeExists("recentItems"))
+                .andExpect(model().attributeExists("verificationQueue"))
+                .andExpect(model().attributeExists("recentActivities"))
+                .andExpect(model().attributeExists("recoveryRate"));
     }
 
     @Test

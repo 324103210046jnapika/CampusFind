@@ -16,4 +16,6 @@ public interface ItemHistoryRepository extends JpaRepository<ItemHistory, Long> 
     List<ItemHistory> findByItemIdOrderByChangedAtDesc(Long itemId);
 
     List<ItemHistory> findByItemOrderByChangedAtDesc(Item item);
+
+    List<ItemHistory> findTop6ByOrderByChangedAtDesc();
 }

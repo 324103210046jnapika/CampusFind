@@ -172,4 +172,25 @@ class ItemServiceTests {
         assertThatThrownBy(() -> itemService.getItemHistory(999L))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
+
+    @Test
+    @DisplayName("getRecentGlobalActivity delegates to itemHistoryRepository")
+    void getRecentGlobalActivityDelegates() {
+        ItemHistory history = new ItemHistory(sampleLostItem, ItemStatus.REPORTED_LOST, ItemStatus.POTENTIALLY_FOUND, "Found match", "Officer");
+        when(itemHistoryRepository.findTop6ByOrderByChangedAtDesc()).thenReturn(List.of(history));
+
+        List<ItemHistory> result = itemService.getRecentGlobalActivity();
+        assertThat(result).hasSize(1);
+        verify(itemHistoryRepository).findTop6ByOrderByChangedAtDesc();
+    }
+
+    @Test
+    @DisplayName("getVerificationQueue delegates to itemRepository with verification statuses")
+    void getVerificationQueueDelegates() {
+        when(itemRepository.findTop5ByStatusInOrderByUpdatedAtDesc(any())).thenReturn(List.of(sampleLostItem));
+
+        List<Item> result = itemService.getVerificationQueue();
+        assertThat(result).hasSize(1);
+        verify(itemRepository).findTop5ByStatusInOrderByUpdatedAtDesc(any());
+    }
 }
