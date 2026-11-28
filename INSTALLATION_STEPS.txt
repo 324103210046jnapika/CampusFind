@@ -1,0 +1,104 @@
+CAMPUSFIND – INSTALLATION STEPS
+================================
+
+Project: CampusFind – Campus Lost and Found Management System
+Repository: https://github.com/324103210046jnapika/CampusFind
+
+1. PREREQUISITES
+----------------
+Make sure the following software is installed on your system:
+
+- Git
+- Docker Desktop
+- Docker Compose (included with current Docker Desktop versions)
+
+Start Docker Desktop before running the project.
+
+2. CLONE THE GITHUB REPOSITORY
+------------------------------
+Open PowerShell or Command Prompt and run:
+
+git clone https://github.com/324103210046jnapika/CampusFind.git
+
+3. OPEN THE PROJECT DIRECTORY
+-----------------------------
+Run:
+
+cd CampusFind
+
+4. ENVIRONMENT CONFIGURATION
+----------------------------
+Check the environment-variable template provided in the project:
+
+.env.example
+
+If the project setup requires a local environment file, create it from
+the template using PowerShell:
+
+Copy-Item .env.example .env
+
+Review the values in .env and update them according to your local setup.
+Do not upload your actual .env file or expose passwords, tokens, or other
+secret values to GitHub.
+
+5. BUILD AND START THE APPLICATION
+----------------------------------
+Make sure Docker Desktop is running. From the CampusFind project directory,
+run:
+
+docker compose up --build -d
+
+This command builds the application image if needed and starts the
+application and its configured services in the background.
+
+6. CHECK THE CONTAINERS
+-----------------------
+Run:
+
+docker compose ps
+
+Check that the application and database containers are running.
+
+7. OPEN CAMPUSFIND
+------------------
+Open a web browser and visit:
+
+http://localhost:8085
+
+The application is exposed on port 8085 on the host machine.
+
+To check the application health, open:
+
+http://localhost:8085/actuator/health
+
+8. VIEW APPLICATION LOGS
+------------------------
+To view service logs, run:
+
+docker compose logs -f
+
+Press Ctrl+C to stop following the logs. This does not stop the containers.
+
+To view logs for the application service, run:
+
+docker compose logs -f campusfind-app
+
+9. STOP THE APPLICATION
+-----------------------
+To stop the running containers, run:
+
+docker compose down
+
+IMPORTANT:
+----------
+- Run Docker commands from the CampusFind project directory.
+- Do not share or commit the local .env file or any credentials.
+- Do not use 'docker compose down -v' for normal shutdown. The -v option
+  removes associated volumes and can delete persisted database data.
+- SMTP email notifications require valid mail-server configuration.
+  Actual external email delivery depends on that configuration and should
+  be verified separately.
+- If a port is already in use or a container fails to start, inspect the
+  output of 'docker compose ps' and 'docker compose logs'.
+
+END OF INSTALLATION STEPS
