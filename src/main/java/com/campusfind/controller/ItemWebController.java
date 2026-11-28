@@ -8,7 +8,10 @@ import com.campusfind.entity.ItemHistory;
 import com.campusfind.enums.ItemCategory;
 import com.campusfind.enums.ItemStatus;
 import com.campusfind.enums.ReportType;
+import com.campusfind.exception.EmailDeliveryException;
 import com.campusfind.exception.InvalidStatusTransitionException;
+import com.campusfind.exception.ResourceNotFoundException;
+import com.campusfind.service.EmailService;
 import com.campusfind.service.ImageStorageService;
 import com.campusfind.service.ItemMatchingService;
 import com.campusfind.service.ItemService;
@@ -21,6 +24,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -50,15 +54,18 @@ public class ItemWebController {
     private final StatusTransitionService statusTransitionService;
     private final ImageStorageService imageStorageService;
     private final ItemMatchingService itemMatchingService;
+    private final EmailService emailService;
 
     public ItemWebController(ItemService itemService,
                              StatusTransitionService statusTransitionService,
                              ImageStorageService imageStorageService,
-                             ItemMatchingService itemMatchingService) {
+                             ItemMatchingService itemMatchingService,
+                             EmailService emailService) {
         this.itemService = itemService;
         this.statusTransitionService = statusTransitionService;
         this.imageStorageService = imageStorageService;
         this.itemMatchingService = itemMatchingService;
+        this.emailService = emailService;
     }
 
     @GetMapping
@@ -187,7 +194,7 @@ public class ItemWebController {
     }
 
     @GetMapping("/{id}")
-    public String showItemDetails(@PathVariable Long id, Model model) {
+    public String showItemDetails(@PathVariable Long id, Model model, Principal principal) {
         Item item = itemService.getItemById(id);
         List<ItemHistory> histories = itemService.getItemHistory(id);
         Set<ItemStatus> allowedTransitions = statusTransitionService.getAllowedTargetStatuses(
@@ -195,16 +202,150 @@ public class ItemWebController {
         );
         List<MatchSuggestion> matches = itemMatchingService.findMatchesForItem(item);
 
+        boolean isOwner = principal != null && item.getReporterEmail() != null
+                && item.getReporterEmail().equalsIgnoreCase(principal.getName().trim());
+
         model.addAttribute("item", item);
         model.addAttribute("histories", histories);
         model.addAttribute("allowedTransitions", allowedTransitions);
         model.addAttribute("matches", matches);
+        model.addAttribute("isOwner", isOwner);
 
         if (!model.containsAttribute("statusForm")) {
             model.addAttribute("statusForm", new ItemStatusUpdateForm());
         }
 
         return "items/detail";
+    }
+
+    @PostMapping("/{id}/self-recover")
+    public String selfRecoverItem(@PathVariable Long id,
+                                 RedirectAttributes redirectAttributes,
+                                 Principal principal) {
+        if (principal == null) {
+            return "redirect:/login";
+        }
+
+        Item item = itemService.getItemById(id);
+
+        // Ownership verification: ensure authenticated user is the original reporter
+        if (item.getReporterEmail() == null || !item.getReporterEmail().equalsIgnoreCase(principal.getName().trim())) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Access denied: You are only permitted to resolve your own lost item reports.");
+            return "redirect:/items/" + id;
+        }
+
+        // Only applicable to LOST reports
+        if (item.getReportType() != ReportType.LOST) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Self-recovery is only applicable to lost item reports.");
+            return "redirect:/items/" + id;
+        }
+
+        // Terminal status check
+        if (item.getStatus().isTerminal()) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "This report has already reached a terminal status (" + item.getStatus().getDisplayName() + ").");
+            return "redirect:/items/" + id;
+        }
+
+        try {
+            itemService.updateItemStatus(
+                    id,
+                    ItemStatus.RETURNED,
+                    "Self-recovered by student owner.",
+                    principal.getName()
+            );
+            redirectAttributes.addFlashAttribute("successMessage",
+                    "Great news! Your lost item report has been resolved as self-recovered.");
+        } catch (InvalidStatusTransitionException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+        }
+
+        return "redirect:/items/" + id;
+    }
+
+    @PostMapping("/{id}/contact-owner")
+    @PreAuthorize("hasRole('ADMIN')")
+    public String contactOwner(@PathVariable Long id,
+                               @RequestParam(value = "candidateId", required = false) Long candidateId,
+                               RedirectAttributes redirectAttributes,
+                               Principal principal) {
+        if (principal == null) {
+            return "redirect:/login";
+        }
+
+        // 1. Candidate ID presence validation
+        if (candidateId == null) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "A matching candidate report must be specified to notify the lost item owner.");
+            return "redirect:/items/" + id;
+        }
+
+        // 2. Distinct item validation: A report cannot be matched against itself
+        if (id.equals(candidateId)) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Invalid match candidate: A report cannot be matched against itself.");
+            return "redirect:/items/" + id;
+        }
+
+        // 3. Retrieve target report and candidate report from database
+        Item currentItem = itemService.getItemById(id);
+        Item candidateItem;
+        try {
+            candidateItem = itemService.getItemById(candidateId);
+        } catch (ResourceNotFoundException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Candidate item not found with id: " + candidateId);
+            return "redirect:/items/" + id;
+        }
+
+        // 4. Validate report types: One report must be LOST and the other must be FOUND
+        ReportType type1 = currentItem.getReportType();
+        ReportType type2 = candidateItem.getReportType();
+
+        if (type1 == null || type2 == null ||
+                !((type1 == ReportType.LOST && type2 == ReportType.FOUND)
+                || (type1 == ReportType.FOUND && type2 == ReportType.LOST))) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Invalid report combination: Notification requires one LOST report and one matching FOUND report.");
+            return "redirect:/items/" + id;
+        }
+
+        // 5. Verify that the candidate belongs to the actual active match suggestions for the selected report
+        List<MatchSuggestion> matches = itemMatchingService.findMatchesForItem(currentItem);
+        boolean isVerifiedMatch = matches.stream()
+                .anyMatch(m -> m.candidateItem() != null && candidateId.equals(m.candidateItem().getId()));
+
+        if (!isVerifiedMatch) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "The selected candidate (Ticket #" + candidateId + ") is not an active match suggestion for this report.");
+            return "redirect:/items/" + id;
+        }
+
+        // 6. Identify the LOST report to determine the owner recipient
+        Item lostItem = (type1 == ReportType.LOST) ? currentItem : candidateItem;
+        Item foundItem = (type1 == ReportType.FOUND) ? currentItem : candidateItem;
+
+        // 7. Verify recipient email in database (never trust client-supplied input)
+        if (lostItem.getReporterEmail() == null || lostItem.getReporterEmail().isBlank()) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Unable to send notification: Lost item (Ticket #" + lostItem.getId() + ") has no registered reporter email address on file.");
+            return "redirect:/items/" + id;
+        }
+
+        // 8. Dispatch notification email (status remains unchanged)
+        try {
+            emailService.sendPossibleMatchNotification(lostItem, foundItem);
+            String maskedEmail = emailService.maskEmail(lostItem.getReporterEmail());
+            redirectAttributes.addFlashAttribute("successMessage",
+                    "Notification email dispatched successfully to the registered owner of Ticket #" +
+                            lostItem.getId() + " (" + maskedEmail + ").");
+        } catch (EmailDeliveryException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+        }
+
+        return "redirect:/items/" + id;
     }
 
     @PostMapping("/{id}/status")

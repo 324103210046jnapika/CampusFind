@@ -49,6 +49,12 @@ services:
       APP_UPLOAD_DIR: /app/uploads/items
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@campusfind.edu}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-smtp.gmail.com}
+      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-noreply@campusfind.edu}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-CampusFind Operations}
     ports:
       - "8085:8080"
     volumes:

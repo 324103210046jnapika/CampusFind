@@ -25,7 +25,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Size;
-
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -349,6 +348,13 @@ public class Item {
 
     public void setReporter(User reporter) {
         this.reporter = reporter;
+    }
+
+    /**
+     * Checks if this item has a valid, non-blank reporter email.
+     */
+    public boolean hasReporterEmail() {
+        return reporterEmail != null && !reporterEmail.isBlank();
     }
 
     @Override

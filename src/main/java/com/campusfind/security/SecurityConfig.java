@@ -53,11 +53,12 @@ public class SecurityConfig {
                         // Public authentication endpoints
                         .requestMatchers("/login", "/register").permitAll()
 
-                        // Administrative operations: status transitions & admin paths
-                        .requestMatchers(HttpMethod.POST, "/items/*/status").hasRole("ADMIN")
+                        // Administrative operations: status transitions, owner notifications & admin paths
+                        .requestMatchers(HttpMethod.POST, "/items/*/status", "/items/*/contact-owner").hasRole("ADMIN")
                         .requestMatchers("/admin/**").hasRole("ADMIN")
 
-                        // Authenticated student & admin item reporting and user actions
+                        // Authenticated student & admin item reporting, self-recovery, and user actions
+                        .requestMatchers(HttpMethod.POST, "/items/*/self-recover").authenticated()
                         .requestMatchers("/items/report/**", "/my-items/**").authenticated()
 
                         // Any other request requires authentication

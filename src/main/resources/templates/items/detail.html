@@ -155,14 +155,29 @@
                 </div>
             </div>
 
-            <!-- Safe Contact Information -->
+            <!-- Safe Contact Information (Role-Protected Access) -->
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 pt-3 border-top small text-muted">
-                <div class="d-flex flex-wrap gap-3">
+                <!-- Admin View: Full access to reporter contact details -->
+                <div class="d-flex flex-wrap gap-3" sec:authorize="hasRole('ADMIN')">
                     <span th:if="${item.reporterEmail != null and !item.reporterEmail.isEmpty()}">
                         <i class="bi bi-envelope me-1"></i> <span th:text="${item.reporterEmail}">email@college.edu</span>
                     </span>
                     <span th:if="${item.reporterPhone != null and !item.reporterPhone.isEmpty()}">
                         <i class="bi bi-telephone me-1"></i> <span th:text="${item.reporterPhone}">9876543210</span>
+                    </span>
+                </div>
+                <!-- Non-Admin View: Owner sees own details; others are privacy-shielded -->
+                <div class="d-flex flex-wrap gap-3" sec:authorize="!hasRole('ADMIN')">
+                    <span th:if="${isOwner}">
+                        <span th:if="${item.reporterEmail != null and !item.reporterEmail.isEmpty()}">
+                            <i class="bi bi-envelope me-1"></i> <span th:text="${item.reporterEmail}">email@college.edu</span>
+                        </span>
+                        <span th:if="${item.reporterPhone != null and !item.reporterPhone.isEmpty()}" class="ms-2">
+                            <i class="bi bi-telephone me-1"></i> <span th:text="${item.reporterPhone}">9876543210</span>
+                        </span>
+                    </span>
+                    <span th:unless="${isOwner}" class="text-muted fst-italic">
+                        <i class="bi bi-shield-lock me-1"></i> Contact details protected (Campus Administration only)
                     </span>
                 </div>
                 <div>
@@ -199,10 +214,27 @@
                                 Candidate Item Title
                             </a>
                         </div>
-                        <div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
                             <a th:href="@{/items/{id}(id=${m.candidateItem.id})}" class="btn btn-sm btn-cf-outline">
                                 <i class="bi bi-eye me-1"></i> Inspect Candidate &rarr;
                             </a>
+                            <!-- Contact Owner Action: Strict Admin-Only Authorization (Server-Side Delivery) -->
+                            <div sec:authorize="hasRole('ADMIN')">
+                                <form th:if="${m.hasOwnerEmail(item)}"
+                                      th:action="@{/items/{id}/contact-owner(id=${item.id}, candidateId=${m.candidateItem.id})}"
+                                      method="post"
+                                      class="d-inline m-0"
+                                      onsubmit="if (!confirm('Send automated match notification email to the owner of this lost item report?')) return false; this.querySelector('button[type=submit]').disabled = true; return true;">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary" title="Send automated notification email to the lost item owner">
+                                        <i class="bi bi-envelope-at me-1"></i> Contact Owner
+                                    </button>
+                                </form>
+                                <span th:unless="${m.hasOwnerEmail(item)}"
+                                      class="badge bg-secondary-subtle text-secondary border py-2 px-2"
+                                      title="No registered email on file for the lost item owner">
+                                    <i class="bi bi-envelope-x me-1"></i> No Email on File
+                                </span>
+                            </div>
                         </div>
                     </div>
 
@@ -252,6 +284,19 @@
 
                 <!-- Case 2: Active Lifecycle (Valid Transitions Available) -->
                 <div th:unless="${item.status.terminal}">
+                    <!-- Registered Lost Report Owner Reference for Admin Lifecycle State Machine -->
+                    <div th:if="${item.reportType.name() == 'LOST'}"
+                         class="p-3 rounded-4 mb-3 d-flex align-items-center gap-3 border bg-light">
+                        <div class="cf-icon-well cf-icon-well-teal" style="width: 40px; height: 40px; font-size: 1.1rem;">
+                            <i class="bi bi-person-badge"></i>
+                        </div>
+                        <div>
+                            <span class="small text-muted d-block text-uppercase fw-bold" style="font-size: 0.7rem; letter-spacing: 0.05em;">Registered Lost Report Owner</span>
+                            <strong class="text-dark" th:text="${item.reporterName}">Student Reporter</strong>
+                            <span th:if="${item.hasReporterEmail()}" class="text-muted ms-1 small" th:text="'(' + ${item.reporterEmail} + ')'">(student@college.edu)</span>
+                        </div>
+                    </div>
+
                     <p class="text-muted small mb-3">
                         Advance this record along the authorized <strong><span th:text="${item.reportType.displayName}">Lost Item</span></strong> lifecycle. Every transition is permanently audited.
                     </p>
@@ -337,15 +382,57 @@
                 </div>
 
                 <div th:if="${item.reportType.name() == 'LOST'}">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="cf-icon-well cf-icon-well-amber" style="width: 44px; height: 44px; font-size: 1.25rem;">
-                            <i class="bi bi-search"></i>
+                    <!-- Case A: Terminal Status (Resolved / Concluded) -->
+                    <div th:if="${item.status.terminal}" class="d-flex align-items-center gap-3">
+                        <div class="cf-icon-well cf-icon-well-emerald" style="width: 44px; height: 44px; font-size: 1.25rem;">
+                            <i class="bi bi-check-circle-fill"></i>
                         </div>
                         <div>
-                            <h6 class="fw-bold mb-1 text-dark">Active Lost Property Report</h6>
+                            <h6 class="fw-bold mb-1 text-dark">Lost Report Resolved &bull; <span th:text="${item.status.displayName}">Returned to Owner</span></h6>
                             <p class="text-muted small mb-0">
-                                This missing item notice is actively cross-referenced against all incoming campus turn-ins. When a matching item is handed in to campus custody, you will be notified via your registered email.
+                                This lost property report has concluded and is archived in your campus recovery records.
                             </p>
+                        </div>
+                    </div>
+
+                    <!-- Case B: Active Lost Report -->
+                    <div th:unless="${item.status.terminal}">
+                        <!-- Owner Self-Recovery Action Card -->
+                        <div th:if="${isOwner}" class="p-3 rounded-4 border mb-3" style="background-color: var(--cf-teal-50); border-color: var(--cf-teal-200) !important;">
+                            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="cf-icon-well cf-icon-well-teal" style="width: 44px; height: 44px; font-size: 1.25rem;">
+                                        <i class="bi bi-patch-check-fill"></i>
+                                    </div>
+                                    <div>
+                                        <h6 class="fw-bold mb-1 text-dark">Found Your Item?</h6>
+                                        <p class="text-muted small mb-0">
+                                            If you located or recovered your missing item, you can close this report now. It will update your campus recovery record without creating an unnecessary found report.
+                                        </p>
+                                    </div>
+                                </div>
+                                <div class="text-md-end">
+                                    <form th:action="@{/items/{id}/self-recover(id=${item.id})}" method="post" class="m-0"
+                                          onsubmit="return confirm('Confirm that you have found and retrieved your lost item? This will resolve your report as recovered.');">
+                                        <button type="submit" class="btn btn-cf-found text-nowrap">
+                                            <i class="bi bi-check2-circle me-1"></i> I Found My Item
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Active Notice Guidance -->
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="cf-icon-well cf-icon-well-amber" style="width: 44px; height: 44px; font-size: 1.25rem;">
+                                <i class="bi bi-search"></i>
+                            </div>
+                            <div>
+                                <h6 class="fw-bold mb-1 text-dark">Active Lost Property Report</h6>
+                                <p class="text-muted small mb-0">
+                                    This missing item notice is actively cross-referenced against all incoming campus turn-ins. When a matching item is handed in to campus custody, notifications will be sent to the registered reporter.
+                                </p>
+                            </div>
                         </div>
                     </div>
                 </div>

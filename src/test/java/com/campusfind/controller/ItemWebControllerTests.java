@@ -1,6 +1,7 @@
 package com.campusfind.controller;
 
 import com.campusfind.entity.Item;
+import com.campusfind.entity.ItemHistory;
 import com.campusfind.enums.ItemCategory;
 import com.campusfind.enums.ItemStatus;
 import com.campusfind.enums.ReportType;
@@ -11,17 +12,29 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -51,10 +64,15 @@ class ItemWebControllerTests {
     @Autowired
     private ItemHistoryRepository itemHistoryRepository;
 
+    @MockBean
+    private JavaMailSender mailSender;
+
     private Item testLostItem;
 
     @BeforeEach
     void setUpData() {
+        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
+
         itemHistoryRepository.deleteAll();
         itemRepository.deleteAll();
 
@@ -312,5 +330,440 @@ class ItemWebControllerTests {
 
         Item updated = itemService.getItemById(testLostItem.getId());
         assertThat(updated.getStatus()).isEqualTo(ItemStatus.VERIFYING_OWNERSHIP);
+    }
+
+    @Test
+    @WithMockUser(username = "kraman@college.edu", roles = {"STUDENT"})
+    @DisplayName("Owner can successfully self-recover their active LOST report to RETURNED")
+    void ownerCanSuccessfullySelfRecoverLostItem() throws Exception {
+        mockMvc.perform(post("/items/{id}/self-recover", testLostItem.getId())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + testLostItem.getId()))
+                .andExpect(flash().attributeExists("successMessage"));
+
+        Item updated = itemService.getItemById(testLostItem.getId());
+        assertThat(updated.getStatus()).isEqualTo(ItemStatus.RETURNED);
+
+        List<ItemHistory> histories = itemHistoryRepository.findByItemIdOrderByChangedAtDesc(testLostItem.getId());
+        assertThat(histories).isNotEmpty();
+        ItemHistory latest = histories.get(0);
+        assertThat(latest.getNewStatus()).isEqualTo(ItemStatus.RETURNED);
+        assertThat(latest.getPreviousStatus()).isEqualTo(ItemStatus.REPORTED_LOST);
+        assertThat(latest.getChangedBy()).isEqualTo("kraman@college.edu");
+        assertThat(latest.getRemarks()).contains("Self-recovered by student owner.");
+    }
+
+    @Test
+    @WithMockUser(username = "different_student@college.edu", roles = {"STUDENT"})
+    @DisplayName("Non-owner is REJECTED when attempting to self-recover another student's report")
+    void nonOwnerCannotSelfRecoverItem() throws Exception {
+        mockMvc.perform(post("/items/{id}/self-recover", testLostItem.getId())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + testLostItem.getId()))
+                .andExpect(flash().attribute("errorMessage",
+                        "Access denied: You are only permitted to resolve your own lost item reports."));
+
+        Item untouched = itemService.getItemById(testLostItem.getId());
+        assertThat(untouched.getStatus()).isEqualTo(ItemStatus.REPORTED_LOST);
+    }
+
+    @Test
+    @WithMockUser(username = "finder@college.edu", roles = {"STUDENT"})
+    @DisplayName("Self-recovery is REJECTED for FOUND reports")
+    void selfRecoveryRejectedForFoundReports() throws Exception {
+        Item foundItem = new Item(
+                "Godrej Keys",
+                ItemCategory.KEYS,
+                "Found keys in cafeteria",
+                "Cafeteria",
+                ReportType.FOUND,
+                ItemStatus.REPORTED_FOUND,
+                "Campus Finder",
+                LocalDateTime.now().minusHours(1)
+        );
+        foundItem.setReporterEmail("finder@college.edu");
+        Item savedFound = itemService.reportItem(foundItem, "Found turn-in");
+
+        mockMvc.perform(post("/items/{id}/self-recover", savedFound.getId())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + savedFound.getId()))
+                .andExpect(flash().attribute("errorMessage",
+                        "Self-recovery is only applicable to lost item reports."));
+
+        Item untouched = itemService.getItemById(savedFound.getId());
+        assertThat(untouched.getStatus()).isEqualTo(ItemStatus.REPORTED_FOUND);
+    }
+
+    @Test
+    @WithMockUser(username = "kraman@college.edu", roles = {"STUDENT"})
+    @DisplayName("Self-recovery is REJECTED when report is already in terminal status")
+    void selfRecoveryRejectedForTerminalStatus() throws Exception {
+        // First transition to RETURNED
+        itemService.updateItemStatus(testLostItem.getId(), ItemStatus.RETURNED, "Already closed", "Staff");
+
+        mockMvc.perform(post("/items/{id}/self-recover", testLostItem.getId())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + testLostItem.getId()))
+                .andExpect(flash().attributeExists("errorMessage"));
+    }
+
+    @Test
+    @WithMockUser(username = "kraman@college.edu", roles = {"STUDENT"})
+    @DisplayName("GET /items/{id} sets isOwner=true for the reporting student")
+    void getDetailsSetsIsOwnerTrueForOwner() throws Exception {
+        mockMvc.perform(get("/items/{id}", testLostItem.getId()))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("isOwner", true));
+    }
+
+    @Test
+    @WithMockUser(username = "other@college.edu", roles = {"STUDENT"})
+    @DisplayName("GET /items/{id} sets isOwner=false for other users")
+    void getDetailsSetsIsOwnerFalseForNonOwner() throws Exception {
+        mockMvc.perform(get("/items/{id}", testLostItem.getId()))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("isOwner", false));
+    }
+
+    @Test
+    @WithMockUser(username = "admin@campusfind.edu", roles = {"ADMIN"})
+    @DisplayName("ADMIN user sees Contact Owner action and student email on LOST report with match suggestion")
+    void adminCanSeeContactOwnerActionOnLostItem() throws Exception {
+        Item found = new Item(
+                "Scientific Calculator fx-991EX",
+                ItemCategory.ELECTRONICS,
+                "Found calculator",
+                "Library 2nd Floor",
+                ReportType.FOUND,
+                ItemStatus.REPORTED_FOUND,
+                "Campus Finder",
+                LocalDateTime.now().minusHours(1)
+        );
+        found.setReporterEmail("finder@college.edu");
+        itemService.reportItem(found, "Turn-in at desk");
+
+        mockMvc.perform(get("/items/{id}", testLostItem.getId()))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(html).contains("Contact Owner");
+                    assertThat(html).contains("/contact-owner");
+                    assertThat(html).contains("kraman@college.edu");
+                });
+    }
+
+    @Test
+    @WithMockUser(username = "other@college.edu", roles = {"STUDENT"})
+    @DisplayName("STUDENT cannot see Contact Owner action or other student's email")
+    void studentCannotSeeAdminContactOwnerAction() throws Exception {
+        mockMvc.perform(get("/items/{id}", testLostItem.getId()))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(html).doesNotContain("Contact Owner");
+                    assertThat(html).doesNotContain("kraman@college.edu");
+                    assertThat(html).contains("Contact details protected");
+                });
+    }
+
+    @Test
+    @WithAnonymousUser
+    @DisplayName("ANONYMOUS user cannot see Contact Owner action or student's email")
+    void anonymousUserCannotSeeAdminContactOwnerAction() throws Exception {
+        mockMvc.perform(get("/items/{id}", testLostItem.getId()))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(html).doesNotContain("Contact Owner");
+                    assertThat(html).doesNotContain("kraman@college.edu");
+                    assertThat(html).contains("Contact details protected");
+                });
+    }
+
+    @Test
+    @WithMockUser(username = "admin@campusfind.edu", roles = {"ADMIN"})
+    @DisplayName("ADMIN sees Contact Owner action on matching suggestions card for opposite-type reports")
+    void adminSeesContactOwnerOnMatchSuggestions() throws Exception {
+        Item found = new Item(
+                "Dell Inspiron Laptop",
+                ItemCategory.ELECTRONICS,
+                "Found in CS Lab",
+                "Seminar Hall 1, Main Block",
+                ReportType.FOUND,
+                ItemStatus.REPORTED_FOUND,
+                "Campus Finder",
+                LocalDateTime.now().minusHours(1)
+        );
+        found.setBrand("Dell");
+        found.setPrimaryColor("Black");
+        found.setCustodyLocation("Security Gate 1");
+        found.setReporterEmail("finder@college.edu");
+        Item savedFound = itemService.reportItem(found, "Turn-in by staff");
+
+        mockMvc.perform(get("/items/{id}", savedFound.getId()))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(html).contains("Contact Owner");
+                    assertThat(html).contains("/contact-owner");
+                });
+    }
+
+    @Test
+    @WithMockUser(username = "admin@campusfind.edu", roles = {"ADMIN"})
+    @DisplayName("ADMIN successfully triggers server-side email delivery for valid LOST + FOUND match")
+    void adminSuccessfullyTriggersEmailDeliveryViaPost() throws Exception {
+        Item found = new Item(
+                "Scientific Calculator fx-991EX",
+                ItemCategory.ELECTRONICS,
+                "Found calculator",
+                "Library 2nd Floor",
+                ReportType.FOUND,
+                ItemStatus.REPORTED_FOUND,
+                "Campus Finder",
+                LocalDateTime.now().minusHours(1)
+        );
+        found.setReporterEmail("finder@college.edu");
+        Item savedFound = itemService.reportItem(found, "Turn-in at desk");
+
+        mockMvc.perform(post("/items/{id}/contact-owner", testLostItem.getId())
+                        .param("candidateId", savedFound.getId().toString())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + testLostItem.getId()))
+                .andExpect(flash().attributeExists("successMessage"));
+
+        verify(mailSender, times(1)).send(any(MimeMessage.class));
+    }
+
+    @Test
+    @WithMockUser(username = "admin@campusfind.edu", roles = {"ADMIN"})
+    @DisplayName("ADMIN triggers email delivery from FOUND item match suggestion card targeting LOST report owner")
+    void adminTriggersEmailDeliveryFromFoundMatchSuggestion() throws Exception {
+        Item found = new Item(
+                "Scientific Calculator fx-991EX",
+                ItemCategory.ELECTRONICS,
+                "Found calculator",
+                "Library 2nd Floor",
+                ReportType.FOUND,
+                ItemStatus.REPORTED_FOUND,
+                "Campus Finder",
+                LocalDateTime.now().minusHours(1)
+        );
+        found.setReporterEmail("finder@college.edu");
+        Item savedFound = itemService.reportItem(found, "Turn-in at desk");
+
+        mockMvc.perform(post("/items/{id}/contact-owner", savedFound.getId())
+                        .param("candidateId", testLostItem.getId().toString())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + savedFound.getId()))
+                .andExpect(flash().attributeExists("successMessage"));
+
+        verify(mailSender, times(1)).send(any(MimeMessage.class));
+    }
+
+    @Test
+    @WithMockUser(username = "other@college.edu", roles = {"STUDENT"})
+    @DisplayName("STUDENT is forbidden from triggering email delivery (HTTP 403)")
+    void studentCannotTriggerEmailDelivery() throws Exception {
+        mockMvc.perform(post("/items/{id}/contact-owner", testLostItem.getId())
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithAnonymousUser
+    @DisplayName("ANONYMOUS user is redirected to login when trying to trigger email delivery")
+    void anonymousUserCannotTriggerEmailDelivery() throws Exception {
+        mockMvc.perform(post("/items/{id}/contact-owner", testLostItem.getId())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
+    }
+
+    @Test
+    @WithMockUser(username = "admin@campusfind.edu", roles = {"ADMIN"})
+    @DisplayName("Missing candidate ID displays error flash message")
+    void missingCandidateIdDisplaysError() throws Exception {
+        mockMvc.perform(post("/items/{id}/contact-owner", testLostItem.getId())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + testLostItem.getId()))
+                .andExpect(flash().attribute("errorMessage",
+                        "A matching candidate report must be specified to notify the lost item owner."));
+    }
+
+    @Test
+    @WithMockUser(username = "admin@campusfind.edu", roles = {"ADMIN"})
+    @DisplayName("Same report used twice as target and candidate is rejected")
+    void sameReportUsedTwiceRejected() throws Exception {
+        mockMvc.perform(post("/items/{id}/contact-owner", testLostItem.getId())
+                        .param("candidateId", testLostItem.getId().toString())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + testLostItem.getId()))
+                .andExpect(flash().attribute("errorMessage",
+                        "Invalid match candidate: A report cannot be matched against itself."));
+    }
+
+    @Test
+    @WithMockUser(username = "admin@campusfind.edu", roles = {"ADMIN"})
+    @DisplayName("Invalid report combinations (LOST + LOST) are rejected")
+    void invalidReportCombinationLostAndLostRejected() throws Exception {
+        Item secondLost = new Item(
+                "Scientific Calculator fx-991EX",
+                ItemCategory.ELECTRONICS,
+                "Another lost calculator",
+                "Library 2nd Floor",
+                ReportType.LOST,
+                ItemStatus.REPORTED_LOST,
+                "Second Student",
+                LocalDateTime.now().minusHours(2)
+        );
+        secondLost.setReporterEmail("second@college.edu");
+        Item savedSecondLost = itemService.reportItem(secondLost, "Lost in library");
+
+        mockMvc.perform(post("/items/{id}/contact-owner", testLostItem.getId())
+                        .param("candidateId", savedSecondLost.getId().toString())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + testLostItem.getId()))
+                .andExpect(flash().attribute("errorMessage",
+                        "Invalid report combination: Notification requires one LOST report and one matching FOUND report."));
+    }
+
+    @Test
+    @WithMockUser(username = "admin@campusfind.edu", roles = {"ADMIN"})
+    @DisplayName("Invalid report combinations (FOUND + FOUND) are rejected")
+    void invalidReportCombinationFoundAndFoundRejected() throws Exception {
+        Item found1 = new Item(
+                "Scientific Calculator fx-991EX",
+                ItemCategory.ELECTRONICS,
+                "Found calculator 1",
+                "Library 2nd Floor",
+                ReportType.FOUND,
+                ItemStatus.REPORTED_FOUND,
+                "Finder 1",
+                LocalDateTime.now().minusHours(2)
+        );
+        Item savedFound1 = itemService.reportItem(found1, "Desk turn in");
+
+        Item found2 = new Item(
+                "Scientific Calculator fx-991EX",
+                ItemCategory.ELECTRONICS,
+                "Found calculator 2",
+                "Library 2nd Floor",
+                ReportType.FOUND,
+                ItemStatus.REPORTED_FOUND,
+                "Finder 2",
+                LocalDateTime.now().minusHours(1)
+        );
+        Item savedFound2 = itemService.reportItem(found2, "Desk turn in 2");
+
+        mockMvc.perform(post("/items/{id}/contact-owner", savedFound1.getId())
+                        .param("candidateId", savedFound2.getId().toString())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + savedFound1.getId()))
+                .andExpect(flash().attribute("errorMessage",
+                        "Invalid report combination: Notification requires one LOST report and one matching FOUND report."));
+    }
+
+    @Test
+    @WithMockUser(username = "admin@campusfind.edu", roles = {"ADMIN"})
+    @DisplayName("Non-existent candidate ID is rejected with not-found flash error")
+    void nonExistentCandidateIdRejected() throws Exception {
+        mockMvc.perform(post("/items/{id}/contact-owner", testLostItem.getId())
+                        .param("candidateId", "999999")
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + testLostItem.getId()))
+                .andExpect(flash().attribute("errorMessage", "Candidate item not found with id: 999999"));
+    }
+
+    @Test
+    @WithMockUser(username = "admin@campusfind.edu", roles = {"ADMIN"})
+    @DisplayName("Non-matching candidate item (different category / zero score) is rejected")
+    void nonMatchingCandidateRejected() throws Exception {
+        Item foundUmbrella = new Item(
+                "Blue Rainy Umbrella",
+                ItemCategory.OTHERS,
+                "Found near entrance",
+                "Campus Gate 3",
+                ReportType.FOUND,
+                ItemStatus.REPORTED_FOUND,
+                "Gate Guard",
+                LocalDateTime.now().minusHours(1)
+        );
+        Item savedUmbrella = itemService.reportItem(foundUmbrella, "Turn in at gate");
+
+        mockMvc.perform(post("/items/{id}/contact-owner", testLostItem.getId())
+                        .param("candidateId", savedUmbrella.getId().toString())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + testLostItem.getId()))
+                .andExpect(flash().attribute("errorMessage",
+                        "The selected candidate (Ticket #" + savedUmbrella.getId() + ") is not an active match suggestion for this report."));
+    }
+
+    @Test
+    @WithMockUser(username = "admin@campusfind.edu", roles = {"ADMIN"})
+    @DisplayName("Missing owner email displays error flash message gracefully")
+    void missingOwnerEmailDisplaysError() throws Exception {
+        testLostItem.setReporterEmail(null);
+        itemRepository.save(testLostItem);
+
+        Item found = new Item(
+                "Scientific Calculator fx-991EX",
+                ItemCategory.ELECTRONICS,
+                "Found calculator",
+                "Library 2nd Floor",
+                ReportType.FOUND,
+                ItemStatus.REPORTED_FOUND,
+                "Campus Finder",
+                LocalDateTime.now().minusHours(1)
+        );
+        found.setReporterEmail("finder@college.edu");
+        Item savedFound = itemService.reportItem(found, "Turn-in at desk");
+
+        mockMvc.perform(post("/items/{id}/contact-owner", testLostItem.getId())
+                        .param("candidateId", savedFound.getId().toString())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + testLostItem.getId()))
+                .andExpect(flash().attributeExists("errorMessage"));
+    }
+
+    @Test
+    @WithMockUser(username = "admin@campusfind.edu", roles = {"ADMIN"})
+    @DisplayName("SMTP delivery failure displays appropriate error flash message")
+    void smtpFailureDisplaysAppropriateError() throws Exception {
+        Item found = new Item(
+                "Scientific Calculator fx-991EX",
+                ItemCategory.ELECTRONICS,
+                "Found calculator",
+                "Library 2nd Floor",
+                ReportType.FOUND,
+                ItemStatus.REPORTED_FOUND,
+                "Campus Finder",
+                LocalDateTime.now().minusHours(1)
+        );
+        found.setReporterEmail("finder@college.edu");
+        Item savedFound = itemService.reportItem(found, "Turn-in at desk");
+
+        doThrow(new MailSendException("SMTP connection refused"))
+                .when(mailSender).send(any(MimeMessage.class));
+
+        mockMvc.perform(post("/items/{id}/contact-owner", testLostItem.getId())
+                        .param("candidateId", savedFound.getId().toString())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + testLostItem.getId()))
+                .andExpect(flash().attributeExists("errorMessage"));
     }
 }

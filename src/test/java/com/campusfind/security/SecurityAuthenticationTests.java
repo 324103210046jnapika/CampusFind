@@ -10,12 +10,16 @@ import com.campusfind.repository.ItemRepository;
 import com.campusfind.repository.UserRepository;
 import com.campusfind.service.ItemService;
 import com.campusfind.service.UserService;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
@@ -23,8 +27,10 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.logout;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -62,10 +68,15 @@ class SecurityAuthenticationTests {
     @Autowired
     private ItemService itemService;
 
+    @MockBean
+    private JavaMailSender mailSender;
+
     private Item sampleItem;
 
     @BeforeEach
     void setUp() {
+        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
+
         userRepository.deleteAll();
         itemRepository.deleteAll();
 
@@ -251,6 +262,61 @@ class SecurityAuthenticationTests {
                         .param("location", "Hostel")
                         .param("reporterName", "Test")
                         .param("dateEvent", LocalDateTime.now().minusMinutes(5).toString().substring(0, 16)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Anonymous POST to /items/{id}/self-recover redirects to login")
+    void anonymousSelfRecoverRedirectsToLogin() throws Exception {
+        mockMvc.perform(post("/items/{id}/self-recover", sampleItem.getId())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
+    }
+
+    @Test
+    @WithMockUser(username = "teststudent@college.edu", roles = {"STUDENT"})
+    @DisplayName("Authenticated STUDENT is permitted by Spring Security to reach /items/{id}/self-recover (not 403)")
+    void studentPermittedBySecurityForSelfRecover() throws Exception {
+        mockMvc.perform(post("/items/{id}/self-recover", sampleItem.getId())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + sampleItem.getId()));
+    }
+
+    @Test
+    @DisplayName("Anonymous POST to /items/{id}/contact-owner redirects to login")
+    void anonymousPostContactOwnerRedirectsToLogin() throws Exception {
+        mockMvc.perform(post("/items/{id}/contact-owner", sampleItem.getId())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
+    }
+
+    @Test
+    @WithMockUser(username = "teststudent@college.edu", roles = {"STUDENT"})
+    @DisplayName("Authenticated STUDENT is forbidden from POST /items/{id}/contact-owner (HTTP 403)")
+    void studentPostContactOwnerIsForbidden() throws Exception {
+        mockMvc.perform(post("/items/{id}/contact-owner", sampleItem.getId())
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "admin@campusfind.edu", roles = {"ADMIN"})
+    @DisplayName("Authenticated ADMIN is authorized to POST /items/{id}/contact-owner")
+    void adminPostContactOwnerIsAuthorized() throws Exception {
+        mockMvc.perform(post("/items/{id}/contact-owner", sampleItem.getId())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + sampleItem.getId()));
+    }
+
+    @Test
+    @WithMockUser(username = "admin@campusfind.edu", roles = {"ADMIN"})
+    @DisplayName("POST /items/{id}/contact-owner without CSRF token is FORBIDDEN (HTTP 403)")
+    void contactOwnerWithoutCsrfIsForbidden() throws Exception {
+        mockMvc.perform(post("/items/{id}/contact-owner", sampleItem.getId()))
                 .andExpect(status().isForbidden());
     }
 }

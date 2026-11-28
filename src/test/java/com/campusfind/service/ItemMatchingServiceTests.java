@@ -165,4 +165,81 @@ class ItemMatchingServiceTests {
         assertThat(matches.get(1).candidateItem().getId()).isEqualTo(11L);
         assertThat(matches.get(0).scorePercentage()).isGreaterThan(matches.get(1).scorePercentage());
     }
+
+    @Test
+    @DisplayName("MatchSuggestion resolves owner email when current item is FOUND and candidate is LOST")
+    void resolvesOwnerEmailWhenTargetIsFoundAndCandidateIsLost() {
+        Item foundTarget = createFoundItem();
+        foundTarget.setId(20L);
+        foundTarget.setTitle("Found ThinkPad T14");
+        foundTarget.setCustodyLocation("Gate 1 Security Desk");
+        foundTarget.setReporterEmail("finder@college.edu");
+
+        Item lostCandidate = createLostItem();
+        lostCandidate.setId(10L);
+        lostCandidate.setTitle("Lost Lenovo ThinkPad");
+        lostCandidate.setReporterName("Ananya Sharma");
+        lostCandidate.setReporterEmail("ananya@college.edu");
+
+        MatchSuggestion suggestion = new MatchSuggestion(lostCandidate, 90, "HIGH", List.of("Category match"));
+
+        assertThat(suggestion.hasOwnerEmail(foundTarget)).isTrue();
+        assertThat(suggestion.getOwnerEmail(foundTarget)).isEqualTo("ananya@college.edu");
+    }
+
+    @Test
+    @DisplayName("MatchSuggestion resolves owner email when current item is LOST and candidate is FOUND")
+    void resolvesOwnerEmailWhenTargetIsLostAndCandidateIsFound() {
+        Item lostTarget = createLostItem();
+        lostTarget.setId(10L);
+        lostTarget.setTitle("Lost Lenovo ThinkPad");
+        lostTarget.setReporterName("Ananya Sharma");
+        lostTarget.setReporterEmail("ananya@college.edu");
+
+        Item foundCandidate = createFoundItem();
+        foundCandidate.setId(20L);
+        foundCandidate.setTitle("Found ThinkPad T14");
+        foundCandidate.setCustodyLocation("Main Library Desk");
+
+        MatchSuggestion suggestion = new MatchSuggestion(foundCandidate, 90, "HIGH", List.of("Category match"));
+
+        assertThat(suggestion.hasOwnerEmail(lostTarget)).isTrue();
+        assertThat(suggestion.getOwnerEmail(lostTarget)).isEqualTo("ananya@college.edu");
+    }
+
+    @Test
+    @DisplayName("MatchSuggestion handles missing owner email safely")
+    void contactOwnerHandlesMissingEmailSafely() {
+        Item foundTarget = createFoundItem();
+        foundTarget.setId(20L);
+
+        Item lostCandidate = createLostItem();
+        lostCandidate.setId(10L);
+        lostCandidate.setReporterEmail(null);
+
+        MatchSuggestion suggestionNull = new MatchSuggestion(lostCandidate, 80, "MEDIUM", List.of("Category"));
+        assertThat(suggestionNull.hasOwnerEmail(foundTarget)).isFalse();
+        assertThat(suggestionNull.getOwnerEmail(foundTarget)).isNull();
+
+        lostCandidate.setReporterEmail("   ");
+        MatchSuggestion suggestionBlank = new MatchSuggestion(lostCandidate, 80, "MEDIUM", List.of("Category"));
+        assertThat(suggestionBlank.hasOwnerEmail(foundTarget)).isFalse();
+        assertThat(suggestionBlank.getOwnerEmail(foundTarget)).isNull();
+    }
+
+    @Test
+    @DisplayName("Item hasReporterEmail verifies presence of valid reporter email")
+    void itemHasReporterEmailVerification() {
+        Item lost = createLostItem();
+        lost.setId(5L);
+        lost.setReporterEmail("raman@college.edu");
+
+        assertThat(lost.hasReporterEmail()).isTrue();
+
+        lost.setReporterEmail("   ");
+        assertThat(lost.hasReporterEmail()).isFalse();
+
+        lost.setReporterEmail(null);
+        assertThat(lost.hasReporterEmail()).isFalse();
+    }
 }
