@@ -507,7 +507,8 @@
                                 </div>
                                 <div class="mb-1">
                                     <span class="badge bg-light text-dark border" style="font-size: 0.68rem;" th:text="${act.newStatus.displayName}">New Status</span>
-                                    <span class="text-muted ms-1" style="font-size: 0.75rem;" th:text="'by ' + ${act.changedBy}">by Staff</span>
+                                    <span sec:authorize="hasRole('ADMIN')" class="text-muted ms-1" style="font-size: 0.75rem;" th:text="'by ' + ${act.changedBy}">by Staff</span>
+                                    <span sec:authorize="!hasRole('ADMIN')" class="text-muted ms-1" style="font-size: 0.75rem;" th:text="'by ' + ${act.publicChangedBy}">by Staff</span>
                                 </div>
                                 <div class="text-muted" style="font-size: 0.75rem; white-space: pre-line;" th:text="${act.remarks}">Remarks</div>
                             </div>

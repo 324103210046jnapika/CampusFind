@@ -2,11 +2,14 @@ package com.campusfind.controller;
 
 import com.campusfind.entity.Item;
 import com.campusfind.entity.ItemHistory;
+import com.campusfind.entity.User;
 import com.campusfind.enums.ItemCategory;
 import com.campusfind.enums.ItemStatus;
 import com.campusfind.enums.ReportType;
+import com.campusfind.enums.Role;
 import com.campusfind.repository.ItemHistoryRepository;
 import com.campusfind.repository.ItemRepository;
+import com.campusfind.security.CustomUserDetails;
 import com.campusfind.service.ItemService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,7 +38,9 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -350,7 +355,8 @@ class ItemWebControllerTests {
         ItemHistory latest = histories.get(0);
         assertThat(latest.getNewStatus()).isEqualTo(ItemStatus.RETURNED);
         assertThat(latest.getPreviousStatus()).isEqualTo(ItemStatus.REPORTED_LOST);
-        assertThat(latest.getChangedBy()).isEqualTo("kraman@college.edu");
+        assertThat(latest.getChangedBy()).isEqualTo("Student Owner");
+        assertThat(latest.getChangedBy()).doesNotContain("@");
         assertThat(latest.getRemarks()).contains("Self-recovered by student owner.");
     }
 
@@ -765,5 +771,135 @@ class ItemWebControllerTests {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/items/" + testLostItem.getId()))
                 .andExpect(flash().attributeExists("errorMessage"));
+    }
+
+    @Test
+    @DisplayName("Anonymous visitor and other students cannot see owner email in item history after self-recovery")
+    void publicAndStudentViewsHideOwnerEmailAfterSelfRecovery() throws Exception {
+        mockMvc.perform(post("/items/{id}/self-recover", testLostItem.getId())
+                        .with(user("kraman@college.edu").roles("STUDENT"))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + testLostItem.getId()));
+
+        // Anonymous visitor check
+        mockMvc.perform(get("/items/{id}", testLostItem.getId())
+                        .with(anonymous()))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(html).contains("Student Owner");
+                    assertThat(html).contains("Self-recovered by student owner.");
+                    assertThat(html).doesNotContain("kraman@college.edu");
+                });
+
+        // Another authenticated student check
+        mockMvc.perform(get("/items/{id}", testLostItem.getId())
+                        .with(user("other_student@college.edu").roles("STUDENT")))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(html).contains("Student Owner");
+                    assertThat(html).doesNotContain("kraman@college.edu");
+                });
+    }
+
+    @Test
+    @DisplayName("Legacy history containing email is sanitized for public/student views but preserved for ADMIN")
+    void legacyHistoryEmailSanitizedForPublicAndStudentRetainedForAdmin() throws Exception {
+        ItemHistory legacySelfRecovery = new ItemHistory(
+                testLostItem,
+                ItemStatus.REPORTED_LOST,
+                ItemStatus.RETURNED,
+                "Self-recovered by student owner.",
+                "legacy.student@college.edu"
+        );
+        ItemHistory legacyStaffUpdate = new ItemHistory(
+                testLostItem,
+                ItemStatus.REPORTED_LOST,
+                ItemStatus.POTENTIALLY_FOUND,
+                "Desk match logged",
+                "Officer Raman"
+        );
+        ItemHistory legacyAdminEmail = new ItemHistory(
+                testLostItem,
+                ItemStatus.POTENTIALLY_FOUND,
+                ItemStatus.VERIFYING_OWNERSHIP,
+                "Verification started",
+                "legacy.admin@campusfind.edu"
+        );
+        itemHistoryRepository.saveAll(List.of(legacySelfRecovery, legacyStaffUpdate, legacyAdminEmail));
+
+        // Anonymous visitor sees sanitized labels and preserved staff labels, never raw emails
+        mockMvc.perform(get("/items/{id}", testLostItem.getId())
+                        .with(anonymous()))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(html).doesNotContain("legacy.student@college.edu");
+                    assertThat(html).doesNotContain("legacy.admin@campusfind.edu");
+                    assertThat(html).contains("Student Owner");
+                    assertThat(html).contains("Verified Account");
+                    assertThat(html).contains("Officer Raman");
+                });
+
+        // Non-owner student also sees sanitized labels, never raw emails
+        mockMvc.perform(get("/items/{id}", testLostItem.getId())
+                        .with(user("another@college.edu").roles("STUDENT")))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(html).doesNotContain("legacy.student@college.edu");
+                    assertThat(html).doesNotContain("legacy.admin@campusfind.edu");
+                    assertThat(html).contains("Student Owner");
+                    assertThat(html).contains("Verified Account");
+                    assertThat(html).contains("Officer Raman");
+                });
+
+        // Admin retains access to original legacy actor identity
+        mockMvc.perform(get("/items/{id}", testLostItem.getId())
+                        .with(user("admin@campusfind.edu").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(html).contains("legacy.student@college.edu");
+                    assertThat(html).contains("legacy.admin@campusfind.edu");
+                    assertThat(html).contains("Officer Raman");
+                });
+    }
+
+    @Test
+    @DisplayName("Admin status update fallback does not store admin email address in changedBy")
+    void adminStatusUpdateFallbackDoesNotStoreEmail() throws Exception {
+        // 1. When changedBy is "SYSTEM" with @WithMockUser (username is email), stores non-email fallback
+        mockMvc.perform(post("/items/{id}/status", testLostItem.getId())
+                        .with(user("admin@campusfind.edu").roles("ADMIN"))
+                        .with(csrf())
+                        .param("newStatus", "POTENTIALLY_FOUND")
+                        .param("changedBy", "SYSTEM")
+                        .param("remarks", "Potential match spotted"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + testLostItem.getId()));
+
+        List<ItemHistory> afterFirst = itemHistoryRepository.findByItemIdOrderByChangedAtDesc(testLostItem.getId());
+        assertThat(afterFirst.get(0).getChangedBy()).isEqualTo("Campus Administration");
+        assertThat(afterFirst.get(0).getChangedBy()).doesNotContain("@");
+
+        // 2. When CustomUserDetails admin submits an email or SYSTEM, uses full name (not email)
+        User adminUser = new User("Campus Recovery Administrator", "admin@campusfind.edu", "ADMIN-001", "hash", Role.ADMIN);
+        CustomUserDetails adminDetails = new CustomUserDetails(adminUser);
+
+        mockMvc.perform(post("/items/{id}/status", testLostItem.getId())
+                        .with(user(adminDetails))
+                        .with(csrf())
+                        .param("newStatus", "VERIFYING_OWNERSHIP")
+                        .param("changedBy", "admin@campusfind.edu")
+                        .param("remarks", "Checking ownership proof"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + testLostItem.getId()));
+
+        List<ItemHistory> afterSecond = itemHistoryRepository.findByItemIdOrderByChangedAtDesc(testLostItem.getId());
+        assertThat(afterSecond.get(0).getChangedBy()).isEqualTo("Campus Recovery Administrator");
+        assertThat(afterSecond.get(0).getChangedBy()).doesNotContain("@");
     }
 }

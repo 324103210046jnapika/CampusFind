@@ -14,10 +14,12 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -129,6 +131,26 @@ public class ItemHistory {
 
     public String getChangedBy() {
         return changedBy;
+    }
+
+    /**
+     * Returns a non-PII actor label safe for public and non-admin views.
+     * Redacts any email-formatted values in legacy records without mutating
+     * stored database data while preserving non-email staff labels.
+     */
+    @Transient
+    public String getPublicChangedBy() {
+        if (changedBy == null || changedBy.isBlank()) {
+            return "SYSTEM";
+        }
+        String trimmed = changedBy.trim();
+        if (trimmed.contains("@")) {
+            if (remarks != null && remarks.toLowerCase(Locale.ROOT).contains("self-recovered")) {
+                return "Student Owner";
+            }
+            return "Verified Account";
+        }
+        return trimmed;
     }
 
     public void setChangedBy(String changedBy) {

@@ -11,6 +11,7 @@ import com.campusfind.enums.ReportType;
 import com.campusfind.exception.EmailDeliveryException;
 import com.campusfind.exception.InvalidStatusTransitionException;
 import com.campusfind.exception.ResourceNotFoundException;
+import com.campusfind.security.CustomUserDetails;
 import com.campusfind.service.EmailService;
 import com.campusfind.service.ImageStorageService;
 import com.campusfind.service.ItemMatchingService;
@@ -25,6 +26,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -49,6 +51,9 @@ import java.util.concurrent.TimeUnit;
 @Controller
 @RequestMapping("/items")
 public class ItemWebController {
+
+    private static final String SELF_RECOVERY_ACTOR_LABEL = "Student Owner";
+    private static final String ADMIN_DEFAULT_ACTOR_LABEL = "Campus Administration";
 
     private final ItemService itemService;
     private final StatusTransitionService statusTransitionService;
@@ -254,7 +259,7 @@ public class ItemWebController {
                     id,
                     ItemStatus.RETURNED,
                     "Self-recovered by student owner.",
-                    principal.getName()
+                    SELF_RECOVERY_ACTOR_LABEL
             );
             redirectAttributes.addFlashAttribute("successMessage",
                     "Great news! Your lost item report has been resolved as self-recovered.");
@@ -349,11 +354,15 @@ public class ItemWebController {
     }
 
     @PostMapping("/{id}/status")
+    @PreAuthorize("hasRole('ADMIN')")
     public String updateStatus(@PathVariable Long id,
                                @Valid @ModelAttribute("statusForm") ItemStatusUpdateForm form,
                                BindingResult bindingResult,
                                RedirectAttributes redirectAttributes,
                                Principal principal) {
+        if (principal == null) {
+            return "redirect:/login";
+        }
         if (bindingResult.hasErrors()) {
             String errorMsg = bindingResult.getFieldError() != null
                     ? bindingResult.getFieldError().getDefaultMessage()
@@ -371,10 +380,7 @@ public class ItemWebController {
                         : proofPrefix.trim();
             }
 
-            String actor = form.getChangedBy();
-            if ((actor == null || actor.isBlank() || "SYSTEM".equalsIgnoreCase(actor)) && principal != null) {
-                actor = principal.getName();
-            }
+            String actor = resolveStatusActor(form.getChangedBy(), principal);
 
             itemService.updateItemStatus(id, form.getNewStatus(), finalRemarks, actor);
             redirectAttributes.addFlashAttribute("successMessage",
@@ -384,6 +390,24 @@ public class ItemWebController {
         }
 
         return "redirect:/items/" + id;
+    }
+
+    private String resolveStatusActor(String submittedActor, Principal principal) {
+        String trimmed = (submittedActor != null) ? submittedActor.trim() : "";
+        if (trimmed.isEmpty() || "SYSTEM".equalsIgnoreCase(trimmed) || trimmed.contains("@")) {
+            return resolveAdminDisplayLabel(principal);
+        }
+        return trimmed;
+    }
+
+    private String resolveAdminDisplayLabel(Principal principal) {
+        if (principal instanceof Authentication auth && auth.getPrincipal() instanceof CustomUserDetails customUser) {
+            String fullName = customUser.getFullName();
+            if (fullName != null && !fullName.isBlank() && !fullName.contains("@")) {
+                return fullName.trim();
+            }
+        }
+        return ADMIN_DEFAULT_ACTOR_LABEL;
     }
 
     @GetMapping("/{id}/photo")
