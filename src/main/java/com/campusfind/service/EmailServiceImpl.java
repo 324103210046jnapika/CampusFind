@@ -70,7 +70,7 @@ public class EmailServiceImpl implements EmailService {
             throw new IllegalArgumentException("Target notification item must be a LOST report");
         }
 
-        String recipient = lostItem.getReporterEmail();
+        String recipient = lostItem.getEffectiveReporterEmail();
         if (recipient == null || recipient.isBlank()) {
             throw new EmailDeliveryException(
                     "Unable to send notification: Lost item (Ticket #" + (lostItem.getId() != null ? lostItem.getId() : "N/A") +

@@ -2,11 +2,15 @@ package com.campusfind.controller;
 
 import com.campusfind.entity.Item;
 import com.campusfind.entity.ItemHistory;
+import com.campusfind.entity.User;
 import com.campusfind.enums.ItemCategory;
 import com.campusfind.enums.ItemStatus;
 import com.campusfind.enums.ReportType;
+import com.campusfind.enums.Role;
 import com.campusfind.repository.ItemHistoryRepository;
 import com.campusfind.repository.ItemRepository;
+import com.campusfind.repository.UserRepository;
+import com.campusfind.security.CustomUserDetails;
 import com.campusfind.service.ItemService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -43,6 +47,9 @@ class DashboardControllerTests {
 
     @Autowired
     private ItemHistoryRepository itemHistoryRepository;
+
+    @Autowired
+    private UserRepository userRepository;
 
     @BeforeEach
     void setUp() {
@@ -131,6 +138,63 @@ class DashboardControllerTests {
                     String html = result.getResponse().getContentAsString();
                     assertThat(html).contains("priya.private@college.edu");
                     assertThat(html).contains("by Officer Raman");
+                });
+    }
+
+    @Test
+    @DisplayName("SEC-02: Dashboard My Reports prefers linked User FK and retains legacy unlinked email fallback")
+    void dashboardMyReportsPrefersLinkedUserFkAndPreservesLegacyFallback() throws Exception {
+        User studentA = userRepository.findByEmailIgnoreCase("dash.a@college.edu")
+                .orElseGet(() -> userRepository.save(new User("Student A", "dash.a@college.edu", "DA01", "hash", Role.STUDENT)));
+        User studentB = userRepository.findByEmailIgnoreCase("dash.b@college.edu")
+                .orElseGet(() -> userRepository.save(new User("Student B", "dash.b@college.edu", "DB01", "hash", Role.STUDENT)));
+
+        // Item 1: Linked to Student A (even with mismatching email column pointing at B, FK must govern)
+        Item linkedToA = new Item(
+                "Linked A Laptop Charger",
+                ItemCategory.ELECTRONICS,
+                "USB-C charger",
+                "Lab 1",
+                ReportType.LOST,
+                ItemStatus.REPORTED_LOST,
+                "Student A",
+                LocalDateTime.now().minusHours(3)
+        );
+        linkedToA.setReporter(studentA);
+        linkedToA.setReporterEmail("dash.b@college.edu");
+        itemService.reportItem(linkedToA, "Linked A report");
+
+        // Item 2: Legacy unlinked report with Student B's email
+        Item legacyForB = new Item(
+                "Legacy B Water Bottle",
+                ItemCategory.OTHERS,
+                "Green steel flask",
+                "Gym",
+                ReportType.LOST,
+                ItemStatus.REPORTED_LOST,
+                "Student B",
+                LocalDateTime.now().minusHours(2)
+        );
+        legacyForB.setReporterEmail("DASH.B@college.edu");
+        itemService.reportItem(legacyForB, "Legacy unlinked report");
+
+        CustomUserDetails detailsA = new CustomUserDetails(studentA);
+        CustomUserDetails detailsB = new CustomUserDetails(studentB);
+
+        mockMvc.perform(get("/dashboard").with(user(detailsA)))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    @SuppressWarnings("unchecked")
+                    var myItems = (java.util.List<Item>) result.getModelAndView().getModel().get("myItems");
+                    assertThat(myItems).extracting(Item::getTitle).containsExactly("Linked A Laptop Charger");
+                });
+
+        mockMvc.perform(get("/dashboard").with(user(detailsB)))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    @SuppressWarnings("unchecked")
+                    var myItems = (java.util.List<Item>) result.getModelAndView().getModel().get("myItems");
+                    assertThat(myItems).extracting(Item::getTitle).containsExactly("Legacy B Water Bottle");
                 });
     }
 }

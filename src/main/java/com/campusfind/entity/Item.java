@@ -20,6 +20,7 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -38,7 +39,8 @@ import java.util.Objects;
         @Index(name = "idx_items_status", columnList = "status"),
         @Index(name = "idx_items_report_type", columnList = "report_type"),
         @Index(name = "idx_items_category", columnList = "category"),
-        @Index(name = "idx_items_date_event", columnList = "date_event")
+        @Index(name = "idx_items_date_event", columnList = "date_event"),
+        @Index(name = "idx_items_user_id", columnList = "user_id")
 })
 public class Item {
 
@@ -351,10 +353,45 @@ public class Item {
     }
 
     /**
+     * Resolves the effective reporter/owner email address.
+     * When {@link #reporter} is present, the linked User is the sole source of truth:
+     * returns the linked User's trimmed non-blank email, or {@code null} if null or blank
+     * (without falling back to {@link #reporterEmail}). Only when {@link #reporter} is
+     * {@code null} does this method fall back to the trimmed non-blank legacy {@link #reporterEmail}.
+     */
+    @Transient
+    public String getEffectiveReporterEmail() {
+        if (reporter != null) {
+            String linkedEmail = reporter.getEmail();
+            return (linkedEmail != null && !linkedEmail.isBlank()) ? linkedEmail.trim() : null;
+        }
+        return (reporterEmail != null && !reporterEmail.isBlank()) ? reporterEmail.trim() : null;
+    }
+
+    /**
+     * Checks whether this item belongs to the given authenticated user.
+     * Compares user IDs strictly when {@link #reporter} is linked, and falls back
+     * to case-insensitive {@link #reporterEmail} matching only for unlinked legacy items.
+     */
+    @Transient
+    public boolean isOwnedBy(Long authenticatedUserId, String authenticatedEmail) {
+        if (this.reporter != null) {
+            return authenticatedUserId != null
+                    && this.reporter.getId() != null
+                    && this.reporter.getId().equals(authenticatedUserId);
+        }
+        return authenticatedEmail != null
+                && !authenticatedEmail.isBlank()
+                && this.reporterEmail != null
+                && !this.reporterEmail.isBlank()
+                && this.reporterEmail.equalsIgnoreCase(authenticatedEmail.trim());
+    }
+
+    /**
      * Checks if this item has a valid, non-blank reporter email.
      */
     public boolean hasReporterEmail() {
-        return reporterEmail != null && !reporterEmail.isBlank();
+        return getEffectiveReporterEmail() != null;
     }
 
     @Override

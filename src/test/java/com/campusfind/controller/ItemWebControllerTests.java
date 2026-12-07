@@ -9,6 +9,7 @@ import com.campusfind.enums.ReportType;
 import com.campusfind.enums.Role;
 import com.campusfind.repository.ItemHistoryRepository;
 import com.campusfind.repository.ItemRepository;
+import com.campusfind.repository.UserRepository;
 import com.campusfind.security.CustomUserDetails;
 import com.campusfind.service.ItemService;
 import org.junit.jupiter.api.BeforeEach;
@@ -68,6 +69,9 @@ class ItemWebControllerTests {
 
     @Autowired
     private ItemHistoryRepository itemHistoryRepository;
+
+    @Autowired
+    private UserRepository userRepository;
 
     @MockBean
     private JavaMailSender mailSender;
@@ -901,5 +905,487 @@ class ItemWebControllerTests {
         List<ItemHistory> afterSecond = itemHistoryRepository.findByItemIdOrderByChangedAtDesc(testLostItem.getId());
         assertThat(afterSecond.get(0).getChangedBy()).isEqualTo("Campus Recovery Administrator");
         assertThat(afterSecond.get(0).getChangedBy()).doesNotContain("@");
+    }
+
+    private User ensureUser(String fullName, String email, String staffOrStudentId, Role role) {
+        return userRepository.findByEmailIgnoreCase(email)
+                .orElseGet(() -> userRepository.save(new User(fullName, email, staffOrStudentId, "encoded-hash", role)));
+    }
+
+    @Test
+    @DisplayName("SEC-02: Student LOST submission ignores forged email/name, links User FK, and records student full name in history")
+    void studentLostSubmissionIgnoresForgedIdentityAndLinksUserFk() throws Exception {
+        User studentA = ensureUser("Ananya Sharma", "ananya.sec02@college.edu", "CS2026A", Role.STUDENT);
+        ensureUser("Vikram Rao", "vikram.sec02@college.edu", "CS2026B", Role.STUDENT);
+        CustomUserDetails studentADetails = new CustomUserDetails(studentA);
+
+        // UI renders student's own name & email as read-only
+        mockMvc.perform(get("/items/report/lost").with(user(studentADetails)))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(html).contains("Ananya Sharma");
+                    assertThat(html).contains("ananya.sec02@college.edu");
+                    assertThat(html).contains("readonly");
+                });
+
+        // Forged name & email submitted in POST must be ignored
+        mockMvc.perform(post("/items/report/lost")
+                        .with(user(studentADetails))
+                        .with(csrf())
+                        .param("title", "Student A Blue Hoodie")
+                        .param("category", "CLOTHING_ACCESSORIES")
+                        .param("description", "Navy blue pullover left in lecture hall")
+                        .param("location", "Lecture Hall 3")
+                        .param("reporterName", "Officer Forged")
+                        .param("reporterEmail", "vikram.sec02@college.edu")
+                        .param("reporterPhone", "9876501234")
+                        .param("dateEvent", LocalDateTime.now().minusHours(2).toString().substring(0, 16))
+                        .param("initialRemarks", "Left after morning class"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("successMessage"));
+
+        Item saved = itemRepository.findAll().stream()
+                .filter(i -> "Student A Blue Hoodie".equals(i.getTitle()))
+                .findFirst()
+                .orElseThrow();
+        Item reloaded = itemService.getItemById(saved.getId());
+
+        assertThat(reloaded.getReporter()).isNotNull();
+        assertThat(reloaded.getReporter().getId()).isEqualTo(studentA.getId());
+        assertThat(reloaded.getReporterEmail()).isEqualTo("ananya.sec02@college.edu");
+        assertThat(reloaded.getReporterName()).isEqualTo("Ananya Sharma");
+        assertThat(reloaded.getReporterPhone()).isEqualTo("9876501234");
+
+        List<ItemHistory> histories = itemHistoryRepository.findByItemIdOrderByChangedAtDesc(saved.getId());
+        assertThat(histories).hasSize(1);
+        assertThat(histories.get(0).getChangedBy()).isEqualTo("Ananya Sharma");
+
+        // Omitting reporterName & sending malformed email from tampered client still succeeds using verified account
+        mockMvc.perform(post("/items/report/lost")
+                        .with(user(studentADetails))
+                        .with(csrf())
+                        .param("title", "Student A Tampered Payload Notebook")
+                        .param("category", "BOOKS_STATIONERY")
+                        .param("description", "Spiral notebook")
+                        .param("location", "Block B")
+                        .param("reporterEmail", "not-an-email")
+                        .param("dateEvent", LocalDateTime.now().minusHours(1).toString().substring(0, 16)))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("successMessage"));
+
+        Item tamperedSaved = itemRepository.findAll().stream()
+                .filter(i -> "Student A Tampered Payload Notebook".equals(i.getTitle()))
+                .findFirst()
+                .orElseThrow();
+        Item tamperedReloaded = itemService.getItemById(tamperedSaved.getId());
+        assertThat(tamperedReloaded.getReporter().getId()).isEqualTo(studentA.getId());
+        assertThat(tamperedReloaded.getReporterEmail()).isEqualTo("ananya.sec02@college.edu");
+        assertThat(tamperedReloaded.getReporterName()).isEqualTo("Ananya Sharma");
+    }
+
+    @Test
+    @DisplayName("SEC-02: Student FOUND submission ignores forged email/name, links User FK, and records student full name in history")
+    void studentFoundSubmissionIgnoresForgedIdentityAndLinksUserFk() throws Exception {
+        User studentA = ensureUser("Ananya Sharma", "ananya.sec02@college.edu", "CS2026A", Role.STUDENT);
+        ensureUser("Vikram Rao", "vikram.sec02@college.edu", "CS2026B", Role.STUDENT);
+        CustomUserDetails studentADetails = new CustomUserDetails(studentA);
+
+        mockMvc.perform(get("/items/report/found").with(user(studentADetails)))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(html).contains("Ananya Sharma");
+                    assertThat(html).contains("ananya.sec02@college.edu");
+                    assertThat(html).contains("readonly");
+                });
+
+        mockMvc.perform(post("/items/report/found")
+                        .with(user(studentADetails))
+                        .with(csrf())
+                        .param("title", "Found Silver Pen Drive 64GB")
+                        .param("category", "ELECTRONICS")
+                        .param("description", "SanDisk metal USB drive found near printer")
+                        .param("location", "CS Lab 2")
+                        .param("custodyLocation", "Handing to Security Desk")
+                        .param("reporterName", "Chief Security Forged")
+                        .param("reporterEmail", "vikram.sec02@college.edu")
+                        .param("dateEvent", LocalDateTime.now().minusHours(1).toString().substring(0, 16)))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("successMessage"));
+
+        Item saved = itemRepository.findAll().stream()
+                .filter(i -> "Found Silver Pen Drive 64GB".equals(i.getTitle()))
+                .findFirst()
+                .orElseThrow();
+        Item reloaded = itemService.getItemById(saved.getId());
+
+        assertThat(reloaded.getReporter()).isNotNull();
+        assertThat(reloaded.getReporter().getId()).isEqualTo(studentA.getId());
+        assertThat(reloaded.getReporterEmail()).isEqualTo("ananya.sec02@college.edu");
+        assertThat(reloaded.getReporterName()).isEqualTo("Ananya Sharma");
+
+        List<ItemHistory> histories = itemHistoryRepository.findByItemIdOrderByChangedAtDesc(saved.getId());
+        assertThat(histories).hasSize(1);
+        assertThat(histories.get(0).getChangedBy()).isEqualTo("Ananya Sharma");
+    }
+
+    @Test
+    @DisplayName("SEC-02: Student B cannot claim, self-recover, or receive owner mail for Student A's report even with email mismatch")
+    void studentBCannotClaimStudentAReportViaForgedOrMismatchingEmail() throws Exception {
+        User studentA = ensureUser("Ananya Sharma", "ananya.sec02@college.edu", "CS2026A", Role.STUDENT);
+        User studentB = ensureUser("Vikram Rao", "vikram.sec02@college.edu", "CS2026B", Role.STUDENT);
+        CustomUserDetails studentADetails = new CustomUserDetails(studentA);
+        CustomUserDetails studentBDetails = new CustomUserDetails(studentB);
+
+        // Student A submits LOST item attempting to spoof Student B's email
+        mockMvc.perform(post("/items/report/lost")
+                        .with(user(studentADetails))
+                        .with(csrf())
+                        .param("title", "Dell Inspiron 14 Laptop")
+                        .param("category", "ELECTRONICS")
+                        .param("description", "Silver laptop in black sleeve")
+                        .param("location", "Library 2nd Floor")
+                        .param("reporterName", "Vikram Rao")
+                        .param("reporterEmail", "vikram.sec02@college.edu")
+                        .param("dateEvent", LocalDateTime.now().minusHours(2).toString().substring(0, 16)))
+                .andExpect(status().is3xxRedirection());
+
+        Item studentALost = itemRepository.findAll().stream()
+                .filter(i -> "Dell Inspiron 14 Laptop".equals(i.getTitle()))
+                .findFirst()
+                .orElseThrow();
+
+        // Matching FOUND report for contact-owner test
+        Item foundMatch = new Item(
+                "Dell Inspiron 14 Laptop",
+                ItemCategory.ELECTRONICS,
+                "Silver laptop turned in from Library 2nd Floor",
+                "Library 2nd Floor",
+                ReportType.FOUND,
+                ItemStatus.REPORTED_FOUND,
+                "Desk Officer",
+                LocalDateTime.now().minusHours(1)
+        );
+        Item savedFoundMatch = itemService.reportItem(foundMatch, "Turned in", "Campus Recovery Administrator");
+
+        // Student B does NOT own Student A's report
+        mockMvc.perform(get("/items/{id}", studentALost.getId()).with(user(studentBDetails)))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("isOwner", false));
+
+        mockMvc.perform(post("/items/{id}/self-recover", studentALost.getId())
+                        .with(user(studentBDetails))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMessage",
+                        "Access denied: You are only permitted to resolve your own lost item reports."));
+        assertThat(itemService.getItemById(studentALost.getId()).getStatus()).isEqualTo(ItemStatus.REPORTED_LOST);
+
+        // Even if DB column reporterEmail differed while reporter FK is studentA, FK ID governs ownership & email
+        studentALost.setReporterEmail("vikram.sec02@college.edu");
+        itemRepository.save(studentALost);
+
+        mockMvc.perform(get("/items/{id}", studentALost.getId()).with(user(studentBDetails)))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("isOwner", false));
+        mockMvc.perform(get("/items/{id}", studentALost.getId()).with(user(studentADetails)))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("isOwner", true));
+        mockMvc.perform(post("/items/{id}/self-recover", studentALost.getId())
+                        .with(user(studentBDetails))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMessage",
+                        "Access denied: You are only permitted to resolve your own lost item reports."));
+
+        // Admin contact-owner routes email to Student A's linked account email, not Student B
+        mockMvc.perform(post("/items/{id}/contact-owner", studentALost.getId())
+                        .with(user("admin@campusfind.edu").roles("ADMIN"))
+                        .with(csrf())
+                        .param("candidateId", savedFoundMatch.getId().toString()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("successMessage"));
+
+        var captor = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mailSender, times(1)).send(captor.capture());
+        assertThat(captor.getValue().getAllRecipients()[0].toString()).isEqualTo("ananya.sec02@college.edu");
+    }
+
+    @Test
+    @DisplayName("SEC-02: Admin unidentified walk-in FOUND intake leaves reporter FK & email null and uses staff actor")
+    void adminUnidentifiedWalkInFoundIntakeLeavesOwnerNullAndRecordsStaffActor() throws Exception {
+        User adminUser = ensureUser("Campus Recovery Administrator", "admin.sec02@campusfind.edu", "ADMIN-002", Role.ADMIN);
+        CustomUserDetails adminDetails = new CustomUserDetails(adminUser);
+
+        // GET form for admin should not pre-fill admin's own email
+        mockMvc.perform(get("/items/report/found").with(user(adminDetails)))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    var form = (com.campusfind.dto.ItemReportForm) result.getModelAndView().getModel().get("itemForm");
+                    assertThat(form.getReporterEmail()).isNull();
+                    assertThat(form.getReporterName()).isNull();
+                });
+
+        mockMvc.perform(post("/items/report/found")
+                        .with(user(adminDetails))
+                        .with(csrf())
+                        .param("title", "Unclaimed Hostel Key Bunch")
+                        .param("category", "KEYS")
+                        .param("description", "Two keys on a green tag")
+                        .param("location", "Main Gate")
+                        .param("custodyLocation", "Security Gate 1 Desk")
+                        .param("reporterName", "Main Gate Security")
+                        .param("reporterEmail", "   ")
+                        .param("dateEvent", LocalDateTime.now().minusHours(1).toString().substring(0, 16)))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("successMessage"));
+
+        Item saved = itemRepository.findAll().stream()
+                .filter(i -> "Unclaimed Hostel Key Bunch".equals(i.getTitle()))
+                .findFirst()
+                .orElseThrow();
+        Item reloaded = itemService.getItemById(saved.getId());
+
+        assertThat(reloaded.getReporter()).isNull();
+        assertThat(reloaded.getReporterEmail()).isNull();
+        assertThat(reloaded.getReporterName()).isEqualTo("Main Gate Security");
+
+        List<ItemHistory> histories = itemHistoryRepository.findByItemIdOrderByChangedAtDesc(saved.getId());
+        assertThat(histories).hasSize(1);
+        assertThat(histories.get(0).getChangedBy()).isEqualTo("Campus Recovery Administrator");
+    }
+
+    @Test
+    @DisplayName("SEC-02: Admin on-behalf-of intake links registered student FK, leaves unregistered contact null, and records staff actor")
+    void adminOnBehalfOfIntakeLinksRegisteredUserAndRecordsStaffActor() throws Exception {
+        User adminUser = ensureUser("Campus Recovery Administrator", "admin.sec02@campusfind.edu", "ADMIN-002", Role.ADMIN);
+        User studentA = ensureUser("Ananya Sharma", "ananya.sec02@college.edu", "CS2026A", Role.STUDENT);
+        CustomUserDetails adminDetails = new CustomUserDetails(adminUser);
+        CustomUserDetails studentADetails = new CustomUserDetails(studentA);
+
+        // 1. Admin logs walk-in LOST report for registered student
+        mockMvc.perform(post("/items/report/lost")
+                        .with(user(adminDetails))
+                        .with(csrf())
+                        .param("title", "Walk-In Registered Student Watch")
+                        .param("category", "OTHERS")
+                        .param("description", "Black analog wristwatch")
+                        .param("location", "Auditorium")
+                        .param("reporterName", "Ananya (Walk-in Desk)")
+                        .param("reporterEmail", "ANANYA.SEC02@college.edu")
+                        .param("dateEvent", LocalDateTime.now().minusHours(3).toString().substring(0, 16)))
+                .andExpect(status().is3xxRedirection());
+
+        Item registeredWalkIn = itemRepository.findAll().stream()
+                .filter(i -> "Walk-In Registered Student Watch".equals(i.getTitle()))
+                .findFirst()
+                .orElseThrow();
+        Item reloadedRegistered = itemService.getItemById(registeredWalkIn.getId());
+
+        assertThat(reloadedRegistered.getReporter()).isNotNull();
+        assertThat(reloadedRegistered.getReporter().getId()).isEqualTo(studentA.getId());
+        assertThat(reloadedRegistered.getReporterEmail()).isEqualTo("ANANYA.SEC02@college.edu");
+        assertThat(reloadedRegistered.getReporterName()).isEqualTo("Ananya (Walk-in Desk)");
+        assertThat(itemHistoryRepository.findByItemIdOrderByChangedAtDesc(registeredWalkIn.getId()).get(0).getChangedBy())
+                .isEqualTo("Campus Recovery Administrator");
+
+        // Linked student owns the report logged on their behalf
+        mockMvc.perform(get("/items/{id}", registeredWalkIn.getId()).with(user(studentADetails)))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("isOwner", true));
+
+        // 2. Admin logs FOUND report for an unregistered external visitor email
+        mockMvc.perform(post("/items/report/found")
+                        .with(user(adminDetails))
+                        .with(csrf())
+                        .param("title", "External Visitor Umbrella")
+                        .param("category", "CLOTHING_ACCESSORIES")
+                        .param("description", "Red folding umbrella")
+                        .param("location", "Admin Reception")
+                        .param("custodyLocation", "Admin Block Reception")
+                        .param("reporterName", "External Parent Finder")
+                        .param("reporterEmail", "visitor.external@example.org")
+                        .param("dateEvent", LocalDateTime.now().minusHours(1).toString().substring(0, 16)))
+                .andExpect(status().is3xxRedirection());
+
+        Item externalWalkIn = itemRepository.findAll().stream()
+                .filter(i -> "External Visitor Umbrella".equals(i.getTitle()))
+                .findFirst()
+                .orElseThrow();
+        Item reloadedExternal = itemService.getItemById(externalWalkIn.getId());
+
+        assertThat(reloadedExternal.getReporter()).isNull();
+        assertThat(reloadedExternal.getReporterEmail()).isEqualTo("visitor.external@example.org");
+        assertThat(reloadedExternal.getReporterName()).isEqualTo("External Parent Finder");
+        assertThat(itemHistoryRepository.findByItemIdOrderByChangedAtDesc(externalWalkIn.getId()).get(0).getChangedBy())
+                .isEqualTo("Campus Recovery Administrator");
+    }
+
+    @Test
+    @DisplayName("SEC-02: Legacy unlinked item retains ownership, self-recovery, and contact-owner compatibility")
+    void legacyUnlinkedItemCompatibilityPreserved() throws Exception {
+        User legacyOwner = ensureUser("K. Raman", "kraman@college.edu", "LEG001", Role.STUDENT);
+        CustomUserDetails legacyDetails = new CustomUserDetails(legacyOwner);
+
+        // testLostItem from setUpData has reporter == null and reporterEmail == "kraman@college.edu"
+        assertThat(testLostItem.getReporter()).isNull();
+
+        Item foundMatch = new Item(
+                "Scientific Calculator fx-991EX",
+                ItemCategory.ELECTRONICS,
+                "Found Casio calculator with grey cover",
+                "Library 2nd Floor",
+                ReportType.FOUND,
+                ItemStatus.REPORTED_FOUND,
+                "Desk Staff",
+                LocalDateTime.now().minusHours(1)
+        );
+        Item savedFound = itemService.reportItem(foundMatch, "Found in reading hall", "Campus Recovery Administrator");
+
+        mockMvc.perform(get("/items/{id}", testLostItem.getId()).with(user(legacyDetails)))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("isOwner", true));
+
+        mockMvc.perform(post("/items/{id}/contact-owner", testLostItem.getId())
+                        .with(user("admin@campusfind.edu").roles("ADMIN"))
+                        .with(csrf())
+                        .param("candidateId", savedFound.getId().toString()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("successMessage"));
+
+        var captor = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mailSender, times(1)).send(captor.capture());
+        assertThat(captor.getValue().getAllRecipients()[0].toString()).isEqualTo("kraman@college.edu");
+
+        mockMvc.perform(post("/items/{id}/self-recover", testLostItem.getId())
+                        .with(user(legacyDetails))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("successMessage"));
+        assertThat(itemService.getItemById(testLostItem.getId()).getStatus()).isEqualTo(ItemStatus.RETURNED);
+    }
+
+    @Test
+    @DisplayName("SEC-02 Auth: Authenticated student owning a linked report can self-recover it")
+    void studentOwningLinkedReportCanSelfRecover() throws Exception {
+        User studentOwner = ensureUser("Student Owner", "student.linked.recover@college.edu", "CS2026R", Role.STUDENT);
+        CustomUserDetails studentDetails = new CustomUserDetails(studentOwner);
+
+        Item linkedLost = new Item(
+                "Linked Student Laptop Bag",
+                ItemCategory.BAGS_WALLETS,
+                "Black backpack left in seminar hall",
+                "Seminar Hall 2",
+                ReportType.LOST,
+                ItemStatus.REPORTED_LOST,
+                studentOwner.getFullName(),
+                LocalDateTime.now().minusHours(2)
+        );
+        linkedLost.setReporter(studentOwner);
+        linkedLost.setReporterEmail(studentOwner.getEmail());
+        Item saved = itemService.reportItem(linkedLost, "Initial linked report", studentOwner.getFullName());
+
+        mockMvc.perform(get("/items/{id}", saved.getId()).with(user(studentDetails)))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("isOwner", true));
+
+        mockMvc.perform(post("/items/{id}/self-recover", saved.getId())
+                        .with(user(studentDetails))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + saved.getId()))
+                .andExpect(flash().attributeExists("successMessage"));
+
+        assertThat(itemService.getItemById(saved.getId()).getStatus()).isEqualTo(ItemStatus.RETURNED);
+        List<ItemHistory> histories = itemHistoryRepository.findByItemIdOrderByChangedAtDesc(saved.getId());
+        assertThat(histories).hasSize(2);
+        assertThat(histories.get(0).getChangedBy()).isEqualTo("Student Owner");
+    }
+
+    @Test
+    @DisplayName("SEC-02 Auth: Admin cannot self-recover or see isOwner=true even when linked as reporter")
+    void adminCannotSelfRecoverOrReceiveIsOwnerOnLinkedReport() throws Exception {
+        User adminUser = ensureUser("Campus Recovery Administrator", "admin.linked.auth@campusfind.edu", "ADMIN-AUTH-1", Role.ADMIN);
+        CustomUserDetails adminDetails = new CustomUserDetails(adminUser);
+
+        Item adminLinkedLost = new Item(
+                "Admin Linked Umbrella",
+                ItemCategory.CLOTHING_ACCESSORIES,
+                "Dark grey umbrella",
+                "Admin Block",
+                ReportType.LOST,
+                ItemStatus.REPORTED_LOST,
+                adminUser.getFullName(),
+                LocalDateTime.now().minusHours(2)
+        );
+        adminLinkedLost.setReporter(adminUser);
+        adminLinkedLost.setReporterEmail(adminUser.getEmail());
+        Item saved = itemService.reportItem(adminLinkedLost, "Initial linked report", adminUser.getFullName());
+
+        mockMvc.perform(get("/items/{id}", saved.getId()).with(user(adminDetails)))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("isOwner", false));
+
+        mockMvc.perform(post("/items/{id}/self-recover", saved.getId())
+                        .with(user(adminDetails))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + saved.getId()))
+                .andExpect(flash().attributeExists("errorMessage"));
+
+        assertThat(itemService.getItemById(saved.getId()).getStatus()).isEqualTo(ItemStatus.REPORTED_LOST);
+        assertThat(itemHistoryRepository.findByItemIdOrderByChangedAtDesc(saved.getId())).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("SEC-02 Auth: Admin cannot self-recover or see isOwner=true on legacy unlinked report with matching email")
+    void adminCannotSelfRecoverOrReceiveIsOwnerOnLegacyEmailMatch() throws Exception {
+        User adminUser = ensureUser("Campus Recovery Administrator", "admin.legacy.auth@campusfind.edu", "ADMIN-AUTH-2", Role.ADMIN);
+        CustomUserDetails adminDetails = new CustomUserDetails(adminUser);
+
+        Item legacyEmailMatched = new Item(
+                "Legacy Email Matched Keychain",
+                ItemCategory.KEYS,
+                "Brass keyring near reception",
+                "Main Reception",
+                ReportType.LOST,
+                ItemStatus.REPORTED_LOST,
+                "Admin Reporter",
+                LocalDateTime.now().minusHours(2)
+        );
+        legacyEmailMatched.setReporter(null);
+        legacyEmailMatched.setReporterEmail(adminUser.getEmail());
+        Item saved = itemService.reportItem(legacyEmailMatched, "Initial legacy report");
+
+        mockMvc.perform(get("/items/{id}", saved.getId()).with(user(adminDetails)))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("isOwner", false));
+
+        mockMvc.perform(post("/items/{id}/self-recover", saved.getId())
+                        .with(user(adminDetails))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/items/" + saved.getId()))
+                .andExpect(flash().attributeExists("errorMessage"));
+
+        assertThat(itemService.getItemById(saved.getId()).getStatus()).isEqualTo(ItemStatus.REPORTED_LOST);
+        assertThat(itemHistoryRepository.findByItemIdOrderByChangedAtDesc(saved.getId())).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("SEC-02 Auth: Anonymous user cannot self-recover and item status and history remain unchanged")
+    void anonymousUserCannotSelfRecover() throws Exception {
+        int initialHistoryCount = itemHistoryRepository.findByItemIdOrderByChangedAtDesc(testLostItem.getId()).size();
+
+        mockMvc.perform(post("/items/{id}/self-recover", testLostItem.getId())
+                        .with(anonymous())
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
+
+        assertThat(itemService.getItemById(testLostItem.getId()).getStatus()).isEqualTo(ItemStatus.REPORTED_LOST);
+        assertThat(itemHistoryRepository.findByItemIdOrderByChangedAtDesc(testLostItem.getId()))
+                .hasSize(initialHistoryCount);
     }
 }

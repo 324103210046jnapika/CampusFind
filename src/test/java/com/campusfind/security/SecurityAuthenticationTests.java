@@ -77,8 +77,8 @@ class SecurityAuthenticationTests {
     void setUp() {
         when(mailSender.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
 
-        userRepository.deleteAll();
         itemRepository.deleteAll();
+        userRepository.deleteAll();
 
         // Create a sample item for status transition checks
         Item item = new Item(

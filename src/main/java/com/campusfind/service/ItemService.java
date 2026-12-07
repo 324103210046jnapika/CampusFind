@@ -25,6 +25,20 @@ public interface ItemService {
     Item reportItem(Item item, String initialRemarks);
 
     /**
+     * Reports a new lost or found item with an explicit initial audit actor label.
+     *
+     * <p>The initial history actor is resolved using the following fallback order:
+     * uses {@code actorName} when provided, otherwise uses {@code item.getReporterName()}
+     * when available, and otherwise defaults to {@code "SYSTEM"}.
+     *
+     * @param item           the item to create
+     * @param initialRemarks remarks regarding the initial report
+     * @param actorName      explicit audit actor performing the intake (may be null or blank)
+     * @return the saved item with generated ID
+     */
+    Item reportItem(Item item, String initialRemarks, String actorName);
+
+    /**
      * Retrieves an item by its persistent identifier.
      *
      * @param id the item ID

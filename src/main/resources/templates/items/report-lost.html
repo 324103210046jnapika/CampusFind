@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" lang="en">
 <head th:replace="~{layout/navbar :: head('Report Lost Item')}"></head>
 <body>
 
@@ -185,8 +185,13 @@
 
                     <div class="row g-3 mb-3">
                         <!-- Reporter Name -->
-                        <div class="col-md-4">
-                            <label for="reporterName" class="form-label small fw-semibold">Your Full Name <span class="text-danger">*</span></label>
+                        <div class="col-md-4" sec:authorize="!hasRole('ADMIN')">
+                            <label for="reporterName" class="form-label small fw-semibold">Your Full Name</label>
+                            <input type="text" id="reporterName" th:field="*{reporterName}" class="form-control bg-light" readonly>
+                            <div class="form-text"><i class="bi bi-lock-fill me-1"></i>Verified from your CampusFind account</div>
+                        </div>
+                        <div class="col-md-4" sec:authorize="hasRole('ADMIN')">
+                            <label for="reporterName" class="form-label small fw-semibold">Claimant Full Name <span class="text-danger">*</span></label>
                             <input type="text" id="reporterName" th:field="*{reporterName}" class="form-control"
                                    th:classappend="${#fields.hasErrors('reporterName')} ? 'is-invalid'"
                                    placeholder="e.g. Rahul Sharma" required>
@@ -194,11 +199,17 @@
                         </div>
 
                         <!-- Reporter Email -->
-                        <div class="col-md-4">
+                        <div class="col-md-4" sec:authorize="!hasRole('ADMIN')">
                             <label for="reporterEmail" class="form-label small fw-semibold">College Email</label>
+                            <input type="email" id="reporterEmail" th:field="*{reporterEmail}" class="form-control bg-light" readonly>
+                            <div class="form-text"><i class="bi bi-lock-fill me-1"></i>Verified from your CampusFind account</div>
+                        </div>
+                        <div class="col-md-4" sec:authorize="hasRole('ADMIN')">
+                            <label for="reporterEmail" class="form-label small fw-semibold">Claimant College Email</label>
                             <input type="email" id="reporterEmail" th:field="*{reporterEmail}" class="form-control"
                                    th:classappend="${#fields.hasErrors('reporterEmail')} ? 'is-invalid'"
                                    placeholder="e.g. student@college.edu">
+                            <div class="form-text">Optional: links matching registered student account if known</div>
                             <div class="invalid-feedback" th:if="${#fields.hasErrors('reporterEmail')}" th:errors="*{reporterEmail}">Email error</div>
                         </div>
 

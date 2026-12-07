@@ -94,10 +94,10 @@ public class ItemReportForm {
         item.setLocation(this.location != null ? this.location.trim() : null);
         item.setReportType(this.reportType);
         item.setStatus(this.reportType == ReportType.LOST ? ItemStatus.REPORTED_LOST : ItemStatus.REPORTED_FOUND);
-        item.setCustodyLocation(this.custodyLocation != null ? this.custodyLocation.trim() : null);
+        item.setCustodyLocation(this.custodyLocation != null && !this.custodyLocation.isBlank() ? this.custodyLocation.trim() : null);
         item.setReporterName(this.reporterName != null ? this.reporterName.trim() : null);
-        item.setReporterEmail(this.reporterEmail != null ? this.reporterEmail.trim() : null);
-        item.setReporterPhone(this.reporterPhone != null ? this.reporterPhone.trim() : null);
+        item.setReporterEmail(this.reporterEmail != null && !this.reporterEmail.isBlank() ? this.reporterEmail.trim() : null);
+        item.setReporterPhone(this.reporterPhone != null && !this.reporterPhone.isBlank() ? this.reporterPhone.trim() : null);
         item.setDateEvent(this.dateEvent);
         item.setPrimaryColor(this.primaryColor != null && !this.primaryColor.isBlank() ? this.primaryColor.trim() : null);
         item.setBrand(this.brand != null && !this.brand.isBlank() ? this.brand.trim() : null);

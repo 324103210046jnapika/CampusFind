@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -41,6 +42,12 @@ public class ItemServiceImpl implements ItemService {
     @Override
     @Transactional
     public Item reportItem(Item item, String initialRemarks) {
+        return reportItem(item, initialRemarks, null);
+    }
+
+    @Override
+    @Transactional
+    public Item reportItem(Item item, String initialRemarks, String actorName) {
         Objects.requireNonNull(item, "Item to report cannot be null");
 
         // Enforce canonical initial status based on report type
@@ -50,15 +57,26 @@ public class ItemServiceImpl implements ItemService {
             item.setStatus(ItemStatus.REPORTED_FOUND);
         }
 
+        // Normalize blank email to null before persisting
+        if (item.getReporterEmail() != null) {
+            String trimmedEmail = item.getReporterEmail().trim();
+            item.setReporterEmail(trimmedEmail.isEmpty() ? null : trimmedEmail);
+        }
+
         Item savedItem = itemRepository.save(item);
 
         // Record initial history entry
         String remarks = (initialRemarks != null && !initialRemarks.isBlank())
                 ? initialRemarks
                 : "Initial report registered as " + savedItem.getStatus().getDisplayName();
-        String actor = (savedItem.getReporterName() != null && !savedItem.getReporterName().isBlank())
-                ? savedItem.getReporterName()
-                : "SYSTEM";
+        String actor;
+        if (actorName != null && !actorName.isBlank()) {
+            actor = actorName.trim();
+        } else if (savedItem.getReporterName() != null && !savedItem.getReporterName().isBlank()) {
+            actor = savedItem.getReporterName().trim();
+        } else {
+            actor = "SYSTEM";
+        }
 
         ItemHistory initialHistory = new ItemHistory(
                 savedItem,
@@ -182,12 +200,18 @@ public class ItemServiceImpl implements ItemService {
 
     @Override
     public List<Item> getItemsReportedByUser(Long userId, String email) {
-        return itemRepository.findByReporterIdOrReporterEmailIgnoreCaseOrderByCreatedAtDesc(userId, email);
+        String normalizedEmail = (email != null && !email.isBlank())
+                ? email.trim().toLowerCase(Locale.ROOT)
+                : "";
+        return itemRepository.findOwnedItemsOrderByCreatedAtDesc(userId, normalizedEmail);
     }
 
     @Override
     public long countItemsReportedByUser(Long userId, String email) {
-        return itemRepository.countByReporterIdOrReporterEmailIgnoreCase(userId, email);
+        String normalizedEmail = (email != null && !email.isBlank())
+                ? email.trim().toLowerCase(Locale.ROOT)
+                : "";
+        return itemRepository.countOwnedItems(userId, normalizedEmail);
     }
 
     @Override

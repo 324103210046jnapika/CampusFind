@@ -5,12 +5,14 @@ import com.campusfind.dto.ItemStatusUpdateForm;
 import com.campusfind.dto.MatchSuggestion;
 import com.campusfind.entity.Item;
 import com.campusfind.entity.ItemHistory;
+import com.campusfind.entity.User;
 import com.campusfind.enums.ItemCategory;
 import com.campusfind.enums.ItemStatus;
 import com.campusfind.enums.ReportType;
 import com.campusfind.exception.EmailDeliveryException;
 import com.campusfind.exception.InvalidStatusTransitionException;
 import com.campusfind.exception.ResourceNotFoundException;
+import com.campusfind.repository.UserRepository;
 import com.campusfind.security.CustomUserDetails;
 import com.campusfind.service.EmailService;
 import com.campusfind.service.ImageStorageService;
@@ -18,6 +20,7 @@ import com.campusfind.service.ItemMatchingService;
 import com.campusfind.service.ItemService;
 import com.campusfind.service.StatusTransitionService;
 import jakarta.validation.Valid;
+import org.springframework.beans.propertyeditors.StringTrimmerEditor;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -26,11 +29,14 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -41,6 +47,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.io.IOException;
 import java.security.Principal;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -60,17 +67,20 @@ public class ItemWebController {
     private final ImageStorageService imageStorageService;
     private final ItemMatchingService itemMatchingService;
     private final EmailService emailService;
+    private final UserRepository userRepository;
 
     public ItemWebController(ItemService itemService,
                              StatusTransitionService statusTransitionService,
                              ImageStorageService imageStorageService,
                              ItemMatchingService itemMatchingService,
-                             EmailService emailService) {
+                             EmailService emailService,
+                             UserRepository userRepository) {
         this.itemService = itemService;
         this.statusTransitionService = statusTransitionService;
         this.imageStorageService = imageStorageService;
         this.itemMatchingService = itemMatchingService;
         this.emailService = emailService;
+        this.userRepository = userRepository;
     }
 
     @GetMapping
@@ -102,17 +112,14 @@ public class ItemWebController {
         return "items/list";
     }
 
+    @InitBinder("itemForm")
+    public void initItemFormBinder(WebDataBinder binder) {
+        binder.registerCustomEditor(String.class, "reporterEmail", new StringTrimmerEditor(true));
+    }
+
     @GetMapping("/report/lost")
-    public String showReportLostForm(Model model, Principal principal) {
-        if (!model.containsAttribute("itemForm")) {
-            ItemReportForm form = new ItemReportForm(ReportType.LOST);
-            if (principal != null) {
-                form.setReporterEmail(principal.getName());
-            }
-            model.addAttribute("itemForm", form);
-        }
-        model.addAttribute("categories", ItemCategory.values());
-        return "items/report-lost";
+    public String showReportLostForm(Model model, Authentication authentication) {
+        return showReportForm(ReportType.LOST, "items/report-lost", model, authentication);
     }
 
     @PostMapping("/report/lost")
@@ -120,47 +127,22 @@ public class ItemWebController {
                                        BindingResult bindingResult,
                                        RedirectAttributes redirectAttributes,
                                        Model model,
-                                       Principal principal) {
-        form.setReportType(ReportType.LOST);
-
-        String imagePath = null;
-        if (form.getPhoto() != null && !form.getPhoto().isEmpty()) {
-            try {
-                imagePath = imageStorageService.storeImage(form.getPhoto());
-            } catch (IllegalArgumentException ex) {
-                bindingResult.rejectValue("photo", "invalid.photo", ex.getMessage());
-            } catch (IOException ex) {
-                bindingResult.rejectValue("photo", "upload.failed", "Failed to store image: " + ex.getMessage());
-            }
-        }
-
-        if (bindingResult.hasErrors()) {
-            model.addAttribute("categories", ItemCategory.values());
-            return "items/report-lost";
-        }
-
-        Item item = form.toEntity();
-        item.setImagePath(imagePath);
-        if (principal != null && (item.getReporterEmail() == null || item.getReporterEmail().isBlank())) {
-            item.setReporterEmail(principal.getName());
-        }
-        Item savedItem = itemService.reportItem(item, form.getInitialRemarks());
-        redirectAttributes.addFlashAttribute("successMessage",
-                "Lost item successfully reported! Reference Ticket #" + savedItem.getId());
-        return "redirect:/items/" + savedItem.getId();
+                                       Authentication authentication) {
+        return submitReportForm(
+                ReportType.LOST,
+                "items/report-lost",
+                "Lost item successfully reported! Reference Ticket #",
+                form,
+                bindingResult,
+                redirectAttributes,
+                model,
+                authentication
+        );
     }
 
     @GetMapping("/report/found")
-    public String showReportFoundForm(Model model, Principal principal) {
-        if (!model.containsAttribute("itemForm")) {
-            ItemReportForm form = new ItemReportForm(ReportType.FOUND);
-            if (principal != null) {
-                form.setReporterEmail(principal.getName());
-            }
-            model.addAttribute("itemForm", form);
-        }
-        model.addAttribute("categories", ItemCategory.values());
-        return "items/report-found";
+    public String showReportFoundForm(Model model, Authentication authentication) {
+        return showReportForm(ReportType.FOUND, "items/report-found", model, authentication);
     }
 
     @PostMapping("/report/found")
@@ -168,8 +150,56 @@ public class ItemWebController {
                                         BindingResult bindingResult,
                                         RedirectAttributes redirectAttributes,
                                         Model model,
-                                        Principal principal) {
-        form.setReportType(ReportType.FOUND);
+                                        Authentication authentication) {
+        return submitReportForm(
+                ReportType.FOUND,
+                "items/report-found",
+                "Found item successfully registered! Reference Ticket #",
+                form,
+                bindingResult,
+                redirectAttributes,
+                model,
+                authentication
+        );
+    }
+
+    private String showReportForm(ReportType reportType,
+                                  String viewName,
+                                  Model model,
+                                  Authentication authentication) {
+        if (!model.containsAttribute("itemForm")) {
+            ItemReportForm form = new ItemReportForm(reportType);
+            if (!isAdmin(authentication)) {
+                populateStudentIdentityFields(form, authentication);
+            }
+            model.addAttribute("itemForm", form);
+        } else if (!isAdmin(authentication) && model.getAttribute("itemForm") instanceof ItemReportForm existingForm) {
+            populateStudentIdentityFields(existingForm, authentication);
+        }
+        model.addAttribute("categories", ItemCategory.values());
+        return viewName;
+    }
+
+    private String submitReportForm(ReportType reportType,
+                                    String formViewName,
+                                    String successMessagePrefix,
+                                    ItemReportForm form,
+                                    BindingResult bindingResult,
+                                    RedirectAttributes redirectAttributes,
+                                    Model model,
+                                    Authentication authentication) {
+        form.setReportType(reportType);
+        boolean adminIntake = isAdmin(authentication);
+
+        User studentUser = null;
+        if (!adminIntake) {
+            studentUser = resolveAuthenticatedUser(authentication).orElse(null);
+            if (studentUser == null) {
+                redirectAttributes.addFlashAttribute("errorMessage",
+                        "Unable to verify your CampusFind account. Please sign in again.");
+                return "redirect:/login";
+            }
+        }
 
         String imagePath = null;
         if (form.getPhoto() != null && !form.getPhoto().isEmpty()) {
@@ -182,24 +212,59 @@ public class ItemWebController {
             }
         }
 
-        if (bindingResult.hasErrors()) {
+        if (hasRelevantValidationErrors(bindingResult, adminIntake)) {
+            if (!adminIntake) {
+                form.setReporterName(studentUser.getFullName());
+                form.setReporterEmail(studentUser.getEmail());
+            }
             model.addAttribute("categories", ItemCategory.values());
-            return "items/report-found";
+            return formViewName;
         }
 
         Item item = form.toEntity();
         item.setImagePath(imagePath);
-        if (principal != null && (item.getReporterEmail() == null || item.getReporterEmail().isBlank())) {
-            item.setReporterEmail(principal.getName());
+
+        String initialActor;
+        if (!adminIntake) {
+            // Students cannot spoof identity: bind report FK, email, and name to verified account
+            item.setReporter(studentUser);
+            item.setReporterEmail(studentUser.getEmail());
+            item.setReporterName(studentUser.getFullName());
+            initialActor = resolveStudentActorLabel(studentUser);
+        } else {
+            // Admins perform custody/staff intake: never auto-assign admin as owner
+            String normalizedEmail = normalizeBlankToNull(item.getReporterEmail());
+            item.setReporterEmail(normalizedEmail);
+            if (normalizedEmail != null) {
+                userRepository.findByEmailIgnoreCase(normalizedEmail).ifPresent(item::setReporter);
+            } else {
+                item.setReporter(null);
+            }
+            initialActor = resolveAdminDisplayLabel(authentication);
         }
-        Item savedItem = itemService.reportItem(item, form.getInitialRemarks());
+
+        Item savedItem = itemService.reportItem(item, form.getInitialRemarks(), initialActor);
         redirectAttributes.addFlashAttribute("successMessage",
-                "Found item successfully registered! Reference Ticket #" + savedItem.getId());
+                successMessagePrefix + savedItem.getId());
         return "redirect:/items/" + savedItem.getId();
     }
 
+    private boolean hasRelevantValidationErrors(BindingResult bindingResult, boolean adminIntake) {
+        if (!bindingResult.hasErrors()) {
+            return false;
+        }
+        if (adminIntake) {
+            return true;
+        }
+        if (bindingResult.hasGlobalErrors()) {
+            return true;
+        }
+        return bindingResult.getFieldErrors().stream()
+                .anyMatch(err -> !"reporterName".equals(err.getField()) && !"reporterEmail".equals(err.getField()));
+    }
+
     @GetMapping("/{id}")
-    public String showItemDetails(@PathVariable Long id, Model model, Principal principal) {
+    public String showItemDetails(@PathVariable Long id, Model model, Authentication authentication) {
         Item item = itemService.getItemById(id);
         List<ItemHistory> histories = itemService.getItemHistory(id);
         Set<ItemStatus> allowedTransitions = statusTransitionService.getAllowedTargetStatuses(
@@ -207,8 +272,7 @@ public class ItemWebController {
         );
         List<MatchSuggestion> matches = itemMatchingService.findMatchesForItem(item);
 
-        boolean isOwner = principal != null && item.getReporterEmail() != null
-                && item.getReporterEmail().equalsIgnoreCase(principal.getName().trim());
+        boolean isOwner = isStudent(authentication) && isOwnedByCurrentUser(item, authentication);
 
         model.addAttribute("item", item);
         model.addAttribute("histories", histories);
@@ -226,15 +290,21 @@ public class ItemWebController {
     @PostMapping("/{id}/self-recover")
     public String selfRecoverItem(@PathVariable Long id,
                                  RedirectAttributes redirectAttributes,
-                                 Principal principal) {
-        if (principal == null) {
+                                 Authentication authentication) {
+        if (!isAuthenticatedUser(authentication)) {
             return "redirect:/login";
+        }
+
+        if (!isStudent(authentication)) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Access denied: Only student accounts are permitted to self-recover lost item reports.");
+            return "redirect:/items/" + id;
         }
 
         Item item = itemService.getItemById(id);
 
         // Ownership verification: ensure authenticated user is the original reporter
-        if (item.getReporterEmail() == null || !item.getReporterEmail().equalsIgnoreCase(principal.getName().trim())) {
+        if (!isOwnedByCurrentUser(item, authentication)) {
             redirectAttributes.addFlashAttribute("errorMessage",
                     "Access denied: You are only permitted to resolve your own lost item reports.");
             return "redirect:/items/" + id;
@@ -333,7 +403,8 @@ public class ItemWebController {
         Item foundItem = (type1 == ReportType.FOUND) ? currentItem : candidateItem;
 
         // 7. Verify recipient email in database (never trust client-supplied input)
-        if (lostItem.getReporterEmail() == null || lostItem.getReporterEmail().isBlank()) {
+        String recipientEmail = lostItem.getEffectiveReporterEmail();
+        if (recipientEmail == null) {
             redirectAttributes.addFlashAttribute("errorMessage",
                     "Unable to send notification: Lost item (Ticket #" + lostItem.getId() + ") has no registered reporter email address on file.");
             return "redirect:/items/" + id;
@@ -342,7 +413,7 @@ public class ItemWebController {
         // 8. Dispatch notification email (status remains unchanged)
         try {
             emailService.sendPossibleMatchNotification(lostItem, foundItem);
-            String maskedEmail = emailService.maskEmail(lostItem.getReporterEmail());
+            String maskedEmail = emailService.maskEmail(recipientEmail);
             redirectAttributes.addFlashAttribute("successMessage",
                     "Notification email dispatched successfully to the registered owner of Ticket #" +
                             lostItem.getId() + " (" + maskedEmail + ").");
@@ -398,6 +469,103 @@ public class ItemWebController {
             return resolveAdminDisplayLabel(principal);
         }
         return trimmed;
+    }
+
+    private boolean isAuthenticatedUser(Authentication authentication) {
+        return authentication != null
+                && authentication.isAuthenticated()
+                && !(authentication instanceof AnonymousAuthenticationToken);
+    }
+
+    private boolean isAdmin(Authentication authentication) {
+        return isAuthenticatedUser(authentication) && authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+    }
+
+    private boolean isStudent(Authentication authentication) {
+        return isAuthenticatedUser(authentication) && authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_STUDENT".equals(a.getAuthority()));
+    }
+
+    private Optional<User> resolveAuthenticatedUser(Authentication authentication) {
+        if (!isAuthenticatedUser(authentication)) {
+            return Optional.empty();
+        }
+        if (authentication.getPrincipal() instanceof CustomUserDetails customDetails) {
+            if (customDetails.getId() != null) {
+                Optional<User> byId = userRepository.findById(customDetails.getId());
+                if (byId.isPresent()) {
+                    return byId;
+                }
+            }
+            String username = customDetails.getUsername();
+            if (username != null && !username.isBlank()) {
+                return userRepository.findByEmailIgnoreCase(username.trim());
+            }
+            return Optional.empty();
+        }
+        String name = authentication.getName();
+        if (name != null && !name.isBlank()) {
+            return userRepository.findByEmailIgnoreCase(name.trim());
+        }
+        return Optional.empty();
+    }
+
+    private boolean isOwnedByCurrentUser(Item item, Authentication authentication) {
+        if (item == null || !isAuthenticatedUser(authentication)) {
+            return false;
+        }
+        Long authUserId = null;
+        String authEmail = null;
+        if (authentication.getPrincipal() instanceof CustomUserDetails customDetails) {
+            authUserId = customDetails.getId();
+            authEmail = customDetails.getUsername();
+            if (authUserId == null && authEmail != null && !authEmail.isBlank()) {
+                authUserId = userRepository.findByEmailIgnoreCase(authEmail.trim()).map(User::getId).orElse(null);
+            }
+        } else {
+            authEmail = authentication.getName();
+            if (authEmail != null && !authEmail.isBlank()) {
+                authUserId = userRepository.findByEmailIgnoreCase(authEmail.trim()).map(User::getId).orElse(null);
+            }
+        }
+        return item.isOwnedBy(authUserId, authEmail);
+    }
+
+    private void populateStudentIdentityFields(ItemReportForm form, Authentication authentication) {
+        if (!isAuthenticatedUser(authentication)) {
+            return;
+        }
+        Optional<User> resolvedUser = resolveAuthenticatedUser(authentication);
+        if (resolvedUser.isPresent()) {
+            User user = resolvedUser.get();
+            form.setReporterName(user.getFullName());
+            form.setReporterEmail(user.getEmail());
+            return;
+        }
+        if (authentication.getPrincipal() instanceof CustomUserDetails customDetails) {
+            form.setReporterName(customDetails.getFullName());
+            form.setReporterEmail(customDetails.getUsername());
+        } else {
+            form.setReporterEmail(authentication.getName());
+        }
+    }
+
+    private String resolveStudentActorLabel(User studentUser) {
+        if (studentUser != null && studentUser.getFullName() != null) {
+            String trimmed = studentUser.getFullName().trim();
+            if (!trimmed.isEmpty() && !trimmed.contains("@")) {
+                return trimmed;
+            }
+        }
+        return SELF_RECOVERY_ACTOR_LABEL;
+    }
+
+    private String normalizeBlankToNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
     }
 
     private String resolveAdminDisplayLabel(Principal principal) {

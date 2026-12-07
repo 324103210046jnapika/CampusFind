@@ -159,8 +159,8 @@
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 pt-3 border-top small text-muted">
                 <!-- Admin View: Full access to reporter contact details -->
                 <div class="d-flex flex-wrap gap-3" sec:authorize="hasRole('ADMIN')">
-                    <span th:if="${item.reporterEmail != null and !item.reporterEmail.isEmpty()}">
-                        <i class="bi bi-envelope me-1"></i> <span th:text="${item.reporterEmail}">email@college.edu</span>
+                    <span th:if="${item.effectiveReporterEmail != null}">
+                        <i class="bi bi-envelope me-1"></i> <span th:text="${item.effectiveReporterEmail}">email@college.edu</span>
                     </span>
                     <span th:if="${item.reporterPhone != null and !item.reporterPhone.isEmpty()}">
                         <i class="bi bi-telephone me-1"></i> <span th:text="${item.reporterPhone}">9876543210</span>
@@ -169,8 +169,8 @@
                 <!-- Non-Admin View: Owner sees own details; others are privacy-shielded -->
                 <div class="d-flex flex-wrap gap-3" sec:authorize="!hasRole('ADMIN')">
                     <span th:if="${isOwner}">
-                        <span th:if="${item.reporterEmail != null and !item.reporterEmail.isEmpty()}">
-                            <i class="bi bi-envelope me-1"></i> <span th:text="${item.reporterEmail}">email@college.edu</span>
+                        <span th:if="${item.effectiveReporterEmail != null}">
+                            <i class="bi bi-envelope me-1"></i> <span th:text="${item.effectiveReporterEmail}">email@college.edu</span>
                         </span>
                         <span th:if="${item.reporterPhone != null and !item.reporterPhone.isEmpty()}" class="ms-2">
                             <i class="bi bi-telephone me-1"></i> <span th:text="${item.reporterPhone}">9876543210</span>
@@ -293,7 +293,7 @@
                         <div>
                             <span class="small text-muted d-block text-uppercase fw-bold" style="font-size: 0.7rem; letter-spacing: 0.05em;">Registered Lost Report Owner</span>
                             <strong class="text-dark" th:text="${item.reporterName}">Student Reporter</strong>
-                            <span th:if="${item.hasReporterEmail()}" class="text-muted ms-1 small" th:text="'(' + ${item.reporterEmail} + ')'">(student@college.edu)</span>
+                            <span th:if="${item.hasReporterEmail()}" class="text-muted ms-1 small" th:text="'(' + ${item.effectiveReporterEmail} + ')'">(student@college.edu)</span>
                         </div>
                     </div>
 

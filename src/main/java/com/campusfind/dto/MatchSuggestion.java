@@ -54,17 +54,15 @@ public record MatchSuggestion(
      */
     public boolean hasOwnerEmail(Item currentItem) {
         Item lost = getLostItem(currentItem);
-        return lost != null && lost.getReporterEmail() != null && !lost.getReporterEmail().isBlank();
+        return lost != null && lost.hasReporterEmail();
     }
 
     /**
      * Returns the registered email address of the student owner of the lost report,
-     * or null if unavailable or blank.
+     * preferring any linked User account and falling back to legacy reporterEmail.
      */
     public String getOwnerEmail(Item currentItem) {
         Item lost = getLostItem(currentItem);
-        return (lost != null && lost.getReporterEmail() != null && !lost.getReporterEmail().isBlank())
-                ? lost.getReporterEmail().trim()
-                : null;
+        return (lost != null) ? lost.getEffectiveReporterEmail() : null;
     }
 }
