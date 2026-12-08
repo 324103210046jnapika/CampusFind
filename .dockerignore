@@ -1,24 +1,60 @@
-# ==========================================
-# CampusFind - Docker Ignore Rules
-# ==========================================
+# Git metadata
 .git/
 .gitignore
 .gitattributes
+
+# Maven build output: retain only the CampusFind application JAR
 target/*
-!target/*.jar
 !target/campusfind-*.jar
-*.log
-logs/
+
+# IDE and editor files
 .idea/
 *.iml
 .vscode/
 .settings/
 .classpath
 .project
+
+# Documentation
 docs/
 *.md
+
+# Environment files and secrets (root and nested)
 .env
-.env.local
+.env.*
+**/.env
+**/.env.*
+
+# Preserve the non-secret example configuration
+!.env.example
+!**/.env.example
+
+# Private keys and certificate stores
+*.pem
+**/*.pem
+*.key
+**/*.key
+*.p12
+**/*.p12
+*.pfx
+**/*.pfx
+*.jks
+**/*.jks
+*.keystore
+**/*.keystore
+
+# Jenkins runtime data and agent
+agent-workdir/
+**/agent-workdir/
+agent.jar
+**/agent.jar
+
+# Logs and runtime data
+*.log
+**/*.log
+logs/
+**/logs/
+uploads/
 postgres-data/
 pgdata/
 h2-data/
