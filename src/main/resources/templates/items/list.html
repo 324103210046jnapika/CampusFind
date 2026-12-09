@@ -145,10 +145,10 @@
                         <!-- Photo Box / Thumbnail / Pastel Placeholder -->
                         <div class="cf-thumb-box"
                              th:classappend="${item.reportType.name() == 'LOST'} ? 'thumb-lost' : 'thumb-found'">
-                            <img th:if="${item.imagePath != null and !item.imagePath.isEmpty()}"
+                            <img th:if="${item.fullDetailsVisible and item.imagePath != null and !item.imagePath.isEmpty()}"
                                  th:src="@{/items/{id}/photo(id=${item.id})}"
                                  alt="Item Photo Evidence">
-                            <div th:unless="${item.imagePath != null and !item.imagePath.isEmpty()}" class="text-center">
+                            <div th:unless="${item.fullDetailsVisible and item.imagePath != null and !item.imagePath.isEmpty()}" class="text-center">
                                 <i th:if="${item.category.name() == 'ELECTRONICS'}" class="bi bi-laptop placeholder-icon"></i>
                                 <i th:if="${item.category.name() == 'IDENTITY_CARDS'}" class="bi bi-person-vcard placeholder-icon"></i>
                                 <i th:if="${item.category.name() == 'KEYS'}" class="bi bi-key placeholder-icon"></i>
@@ -191,27 +191,27 @@
                                 </div>
                             </div>
 
-                            <!-- Description Snippet -->
-                            <p class="text-muted small mb-2 text-truncate" style="max-width: 680px;" th:text="${item.description}">
+                            <!-- Description / Safe Public Summary Snippet -->
+                            <p th:if="${item.fullDetailsVisible}" class="text-muted small mb-2 text-truncate" style="max-width: 680px;" th:text="${item.description}">
                                 Description snippet...
                             </p>
+                            <p th:unless="${item.fullDetailsVisible}" class="text-muted small mb-2 text-truncate" style="max-width: 680px;" th:text="${item.safeSummary}">
+                                Public summary...
+                            </p>
 
-                            <!-- Physical Evidence Tags & Micro-Metadata -->
+                            <!-- Physical Evidence Tags & Micro-Metadata (Owner / Admin only for private evidence) -->
                             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                                 <span class="cf-evidence-pill">
                                     <i class="bi bi-tag"></i>
                                     <span th:text="${item.category.displayName}">Category</span>
                                 </span>
-                                <span th:if="${item.brand != null and !item.brand.isEmpty()}" class="cf-evidence-pill">
+                                <span th:if="${item.fullDetailsVisible and item.brand != null and !item.brand.isEmpty()}" class="cf-evidence-pill">
                                     Brand: <strong th:text="${item.brand}">Brand</strong>
                                 </span>
-                                <span th:if="${item.primaryColor != null and !item.primaryColor.isEmpty()}" class="cf-evidence-pill">
+                                <span th:if="${item.fullDetailsVisible and item.primaryColor != null and !item.primaryColor.isEmpty()}" class="cf-evidence-pill">
                                     Color: <strong th:text="${item.primaryColor}">Color</strong>
                                 </span>
-                                <span th:if="${item.distinguishingFeatures != null and !item.distinguishingFeatures.isEmpty()}" class="cf-evidence-pill" title="Has distinguishing marks">
-                                    <i class="bi bi-fingerprint text-success"></i> Distinct Marks
-                                </span>
-                                <span th:if="${item.custodyLocation != null and !item.custodyLocation.isEmpty()}" class="cf-evidence-pill" style="background-color: var(--cf-teal-50); border-color: var(--cf-teal-200); color: var(--cf-teal-800);">
+                                <span th:if="${item.fullDetailsVisible and item.custodyLocation != null and !item.custodyLocation.isEmpty()}" class="cf-evidence-pill" style="background-color: var(--cf-teal-50); border-color: var(--cf-teal-200); color: var(--cf-teal-800);">
                                     <i class="bi bi-geo-alt-fill text-teal"></i> Custody: <strong th:text="${item.custodyLocation}">Desk</strong>
                                 </span>
                             </div>
@@ -222,11 +222,12 @@
                                     <span>
                                         <i class="bi bi-geo-alt me-1 text-secondary"></i>
                                         <span class="text-dark" th:text="${item.location}">Location</span>
-                                        <span th:if="${item.specificLocationDetails != null and !item.specificLocationDetails.isEmpty()}" class="text-muted" th:text="'(' + ${item.specificLocationDetails} + ')'"></span>
+                                        <span th:if="${item.fullDetailsVisible and item.specificLocationDetails != null and !item.specificLocationDetails.isEmpty()}" class="text-muted" th:text="'(' + ${item.specificLocationDetails} + ')'"></span>
                                     </span>
                                     <span>
                                         <i class="bi bi-calendar3 me-1 text-secondary"></i>
-                                        <span th:text="${#temporals.format(item.dateEvent, 'dd MMM yyyy, HH:mm')}">Date</span>
+                                        <span th:if="${item.fullDetailsVisible}" th:text="${#temporals.format(item.exactDateEvent, 'dd MMM yyyy, HH:mm')}">Date and Time</span>
+                                        <span th:unless="${item.fullDetailsVisible}" th:text="${#temporals.format(item.eventDate, 'dd MMM yyyy')}">Date</span>
                                     </span>
                                 </div>
                                 <div>

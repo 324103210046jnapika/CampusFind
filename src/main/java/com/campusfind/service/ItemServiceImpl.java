@@ -110,6 +110,16 @@ public class ItemServiceImpl implements ItemService {
     }
 
     @Override
+    public Page<Item> searchPublicItems(String keyword,
+                                        ReportType reportType,
+                                        ItemCategory category,
+                                        ItemStatus status,
+                                        Pageable pageable) {
+        Specification<Item> spec = ItemSpecification.filterPublic(keyword, reportType, category, status);
+        return itemRepository.findAll(spec, pageable);
+    }
+
+    @Override
     @Transactional
     public Item updateItemStatus(Long itemId, ItemStatus newStatus, String remarks, String changedBy) {
         if (itemId == null) {
@@ -159,7 +169,7 @@ public class ItemServiceImpl implements ItemService {
         if (!itemRepository.existsById(itemId)) {
             throw new ResourceNotFoundException("Item not found with id: " + itemId);
         }
-        return itemHistoryRepository.findByItemIdOrderByChangedAtDesc(itemId);
+        return itemHistoryRepository.findByItemIdOrderByChangedAtDescIdDesc(itemId);
     }
 
     @Override
@@ -200,18 +210,18 @@ public class ItemServiceImpl implements ItemService {
 
     @Override
     public List<Item> getItemsReportedByUser(Long userId, String email) {
-        String normalizedEmail = (email != null && !email.isBlank())
-                ? email.trim().toLowerCase(Locale.ROOT)
-                : "";
-        return itemRepository.findOwnedItemsOrderByCreatedAtDesc(userId, normalizedEmail);
+        if (userId == null) {
+            return List.of();
+        }
+        return itemRepository.findOwnedItemsOrderByCreatedAtDesc(userId);
     }
 
     @Override
     public long countItemsReportedByUser(Long userId, String email) {
-        String normalizedEmail = (email != null && !email.isBlank())
-                ? email.trim().toLowerCase(Locale.ROOT)
-                : "";
-        return itemRepository.countOwnedItems(userId, normalizedEmail);
+        if (userId == null) {
+            return 0L;
+        }
+        return itemRepository.countOwnedItems(userId);
     }
 
     @Override

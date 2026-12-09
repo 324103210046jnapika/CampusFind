@@ -321,7 +321,7 @@
         <!-- Left Column: Verification Queue & Recent Reports -->
         <div class="col-lg-8">
             <!-- Active Verification Review Queue (Highlighted for Admins & Staff) -->
-            <div class="cf-card mb-4" th:if="${verificationQueue != null and !verificationQueue.isEmpty()}">
+            <div class="cf-card mb-4" sec:authorize="hasRole('ADMIN')" th:if="${isAdmin and verificationQueue != null and !verificationQueue.isEmpty()}">
                 <div class="cf-card-header d-flex justify-content-between align-items-center">
                     <h5 class="cf-card-title" style="color: var(--cf-indigo-700);">
                         <i class="bi bi-shield-exclamation text-primary"></i> Verification &amp; Custody Review Queue
@@ -416,10 +416,10 @@
                                     <!-- Photo Thumbnail or Fallback Icon -->
                                     <div class="cf-thumb-box" style="width: 48px; height: 48px; min-width: 48px;"
                                          th:classappend="${item.reportType.name() == 'LOST'} ? 'thumb-lost' : 'thumb-found'">
-                                        <img th:if="${item.imagePath != null and !item.imagePath.isEmpty()}"
+                                        <img th:if="${isAdmin and item.imagePath != null and !item.imagePath.isEmpty()}"
                                              th:src="@{/items/{id}/photo(id=${item.id})}"
                                              alt="Thumbnail">
-                                        <span th:unless="${item.imagePath != null and !item.imagePath.isEmpty()}">
+                                        <span th:unless="${isAdmin and item.imagePath != null and !item.imagePath.isEmpty()}">
                                             <i th:if="${item.category.name() == 'ELECTRONICS'}" class="bi bi-laptop fs-5"></i>
                                             <i th:if="${item.category.name() == 'IDENTITY_CARDS'}" class="bi bi-person-vcard fs-5"></i>
                                             <i th:if="${item.category.name() == 'KEYS'}" class="bi bi-key fs-5"></i>
@@ -439,7 +439,7 @@
                                     </div>
                                     <div class="small text-muted">
                                         <span th:text="${item.category.displayName}">Category</span>
-                                        <span th:if="${item.brand != null and !item.brand.isEmpty()}" class="cf-evidence-pill ms-1">
+                                        <span th:if="${isAdmin and item.brand != null and !item.brand.isEmpty()}" class="cf-evidence-pill ms-1">
                                             <strong th:text="${item.brand}">Brand</strong>
                                         </span>
                                     </div>
@@ -454,7 +454,8 @@
                                 </td>
                                 <td class="small">
                                     <div class="text-dark fw-medium text-truncate" style="max-width: 170px;" th:text="${item.location}">Location</div>
-                                    <div class="text-muted" th:text="${#temporals.format(item.dateEvent, 'dd MMM, HH:mm')}">Time</div>
+                                    <div th:if="${isAdmin}" class="text-muted" th:text="${#temporals.format(item.dateEvent, 'dd MMM, HH:mm')}">Time</div>
+                                    <div th:unless="${isAdmin}" class="text-muted" th:text="${#temporals.format(item.eventDate, 'dd MMM yyyy')}">Date</div>
                                 </td>
                                 <td>
                                     <span th:switch="${item.status.name()}">
@@ -483,8 +484,8 @@
 
         <!-- Right Column: Audit Timeline, Category Directory & Custody Points -->
         <div class="col-lg-4">
-            <!-- Global Custody Audit Feed -->
-            <div class="cf-card mb-4">
+            <div class="cf-card mb-4" sec:authorize="hasRole('ADMIN')" th:if="${isAdmin}">
+                <!-- Global Custody Audit Feed (Admins Only) -->
                 <div class="cf-card-header d-flex justify-content-between align-items-center">
                     <h5 class="cf-card-title small text-uppercase" style="color: var(--cf-indigo-700);">
                         <i class="bi bi-journal-text text-primary"></i> Custody Audit Feed

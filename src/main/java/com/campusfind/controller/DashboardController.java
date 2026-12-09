@@ -1,5 +1,6 @@
 package com.campusfind.controller;
 
+import com.campusfind.dto.PublicItemView;
 import com.campusfind.entity.Item;
 import com.campusfind.enums.ItemCategory;
 import com.campusfind.enums.ItemStatus;
@@ -9,6 +10,7 @@ import com.campusfind.service.ItemService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -83,6 +85,9 @@ public class DashboardController {
             ).count();
         }
 
+        boolean isAdmin = isAdmin(authentication);
+
+        model.addAttribute("isAdmin", isAdmin);
         model.addAttribute("totalCount", totalCount);
         model.addAttribute("lostCount", lostCount);
         model.addAttribute("foundCount", foundCount);
@@ -93,17 +98,30 @@ public class DashboardController {
         model.addAttribute("categoryCounts", categoryCounts);
         model.addAttribute("statusDistribution", statusDistribution);
         model.addAttribute("reportTypeDistribution", reportTypeDistribution);
-        model.addAttribute("recentItems", recentPage.getContent());
-        model.addAttribute("verificationQueue", itemService.getVerificationQueue());
-        model.addAttribute("recentActivities", itemService.getRecentGlobalActivity());
 
-        // Student-specific model attributes
+        if (isAdmin) {
+            model.addAttribute("recentItems", recentPage.getContent());
+            model.addAttribute("verificationQueue", itemService.getVerificationQueue());
+            model.addAttribute("recentActivities", itemService.getRecentGlobalActivity());
+        } else {
+            model.addAttribute("recentItems", recentPage.getContent().stream().map(PublicItemView::from).toList());
+        }
+
+        // Student-specific model attributes (strictly linked reporter FK records)
         model.addAttribute("myItems", myItems);
         model.addAttribute("myItemCount", myItemCount);
         model.addAttribute("myRecoveredCount", myRecoveredCount);
         model.addAttribute("myPendingCount", myPendingCount);
 
         return "index";
+    }
+
+    private boolean isAdmin(Authentication authentication) {
+        return authentication != null
+                && authentication.isAuthenticated()
+                && !(authentication instanceof AnonymousAuthenticationToken)
+                && authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 
     @GetMapping("/my-items")

@@ -13,7 +13,7 @@ import java.util.List;
 @Repository
 public interface ItemHistoryRepository extends JpaRepository<ItemHistory, Long> {
 
-    List<ItemHistory> findByItemIdOrderByChangedAtDesc(Long itemId);
+    List<ItemHistory> findByItemIdOrderByChangedAtDescIdDesc(Long itemId);
 
     List<ItemHistory> findByItemOrderByChangedAtDesc(Item item);
 

@@ -1,5 +1,6 @@
 package com.campusfind.controller;
 
+import com.campusfind.dto.PublicItemView;
 import com.campusfind.entity.Item;
 import com.campusfind.entity.ItemHistory;
 import com.campusfind.entity.User;
@@ -58,7 +59,7 @@ class DashboardControllerTests {
     }
 
     @Test
-    @DisplayName("GET / returns 200 OK and renders index view with metrics")
+    @DisplayName("GET / returns 200 OK and renders index view with public metrics only for anonymous visitors")
     void getRootRendersDashboard() throws Exception {
         mockMvc.perform(get("/"))
                 .andExpect(status().isOk())
@@ -69,8 +70,8 @@ class DashboardControllerTests {
                 .andExpect(model().attributeExists("resolvedCount"))
                 .andExpect(model().attributeExists("categoryCounts"))
                 .andExpect(model().attributeExists("recentItems"))
-                .andExpect(model().attributeExists("verificationQueue"))
-                .andExpect(model().attributeExists("recentActivities"))
+                .andExpect(model().attributeDoesNotExist("verificationQueue"))
+                .andExpect(model().attributeDoesNotExist("recentActivities"))
                 .andExpect(model().attributeExists("recoveryRate"));
     }
 
@@ -83,7 +84,7 @@ class DashboardControllerTests {
     }
 
     @Test
-    @DisplayName("Dashboard activity feed sanitizes email addresses for public/student views but retains for ADMIN")
+    @DisplayName("Dashboard verification queue and activity feed are hidden from public/students and retained for ADMIN")
     void dashboardActivityFeedSanitizesEmailsForPublicAndStudent() throws Exception {
         Item lost = new Item(
                 "Blue Backpack",
@@ -110,30 +111,39 @@ class DashboardControllerTests {
         );
         itemHistoryRepository.save(legacySelfRecovery);
 
-        // Anonymous visitor cannot see raw email in Custody Audit Feed
+        // Anonymous visitor cannot see Custody Audit Feed, Verification Queue, email, or private remarks
         mockMvc.perform(get("/").with(anonymous()))
                 .andExpect(status().isOk())
-                .andExpect(model().attributeExists("recentActivities"))
+                .andExpect(model().attributeDoesNotExist("recentActivities"))
+                .andExpect(model().attributeDoesNotExist("verificationQueue"))
                 .andExpect(result -> {
                     String html = result.getResponse().getContentAsString();
                     assertThat(html).doesNotContain("priya.private@college.edu");
-                    assertThat(html).contains("by Student Owner");
-                    assertThat(html).contains("by Officer Raman");
+                    assertThat(html).doesNotContain("Priya Nair");
+                    assertThat(html).doesNotContain("Matched at desk");
+                    assertThat(html).doesNotContain("by Student Owner");
+                    assertThat(html).doesNotContain("by Officer Raman");
                 });
 
-        // Ordinary authenticated student cannot see raw email in Custody Audit Feed
+        // Ordinary authenticated student cannot see global Custody Audit Feed or Verification Queue
         mockMvc.perform(get("/dashboard").with(user("other.student@college.edu").roles("STUDENT")))
                 .andExpect(status().isOk())
+                .andExpect(model().attributeDoesNotExist("recentActivities"))
+                .andExpect(model().attributeDoesNotExist("verificationQueue"))
                 .andExpect(result -> {
                     String html = result.getResponse().getContentAsString();
                     assertThat(html).doesNotContain("priya.private@college.edu");
-                    assertThat(html).contains("by Student Owner");
-                    assertThat(html).contains("by Officer Raman");
+                    assertThat(html).doesNotContain("Priya Nair");
+                    assertThat(html).doesNotContain("Matched at desk");
+                    assertThat(html).doesNotContain("by Student Owner");
+                    assertThat(html).doesNotContain("by Officer Raman");
                 });
 
-        // Admin retains visibility of original legacy actor identity
+        // Admin retains visibility of global activity feed including original legacy actor identity
         mockMvc.perform(get("/").with(user("admin@campusfind.edu").roles("ADMIN")))
                 .andExpect(status().isOk())
+                .andExpect(model().attributeExists("recentActivities"))
+                .andExpect(model().attributeExists("verificationQueue"))
                 .andExpect(result -> {
                     String html = result.getResponse().getContentAsString();
                     assertThat(html).contains("priya.private@college.edu");
@@ -142,7 +152,7 @@ class DashboardControllerTests {
     }
 
     @Test
-    @DisplayName("SEC-02: Dashboard My Reports prefers linked User FK and retains legacy unlinked email fallback")
+    @DisplayName("SEC-02: Dashboard My Reports uses linked User FK only and does not claim legacy unlinked email records")
     void dashboardMyReportsPrefersLinkedUserFkAndPreservesLegacyFallback() throws Exception {
         User studentA = userRepository.findByEmailIgnoreCase("dash.a@college.edu")
                 .orElseGet(() -> userRepository.save(new User("Student A", "dash.a@college.edu", "DA01", "hash", Role.STUDENT)));
@@ -164,7 +174,7 @@ class DashboardControllerTests {
         linkedToA.setReporterEmail("dash.b@college.edu");
         itemService.reportItem(linkedToA, "Linked A report");
 
-        // Item 2: Legacy unlinked report with Student B's email
+        // Item 2: Legacy unlinked report with Student B's email (must NOT be auto-claimed by Student B)
         Item legacyForB = new Item(
                 "Legacy B Water Bottle",
                 ItemCategory.OTHERS,
@@ -194,7 +204,66 @@ class DashboardControllerTests {
                 .andExpect(result -> {
                     @SuppressWarnings("unchecked")
                     var myItems = (java.util.List<Item>) result.getModelAndView().getModel().get("myItems");
-                    assertThat(myItems).extracting(Item::getTitle).containsExactly("Legacy B Water Bottle");
+                    assertThat(myItems).isEmpty();
+                });
+    }
+
+    @Test
+    @DisplayName("CF-SEC-01: Anonymous GET / does not expose unsafe titles, exact locations, verification queue, or private activity")
+    void anonymousHomeDoesNotExposeVerificationQueueOrPrivateActivity() throws Exception {
+        Item queuedItem = new Item(
+                "Silver Tablet belonging to Rohan 9876543210",
+                ItemCategory.ELECTRONICS,
+                "Private description with secret serial 998877",
+                "Academic Block B Room 204 Counter 3",
+                ReportType.FOUND,
+                ItemStatus.VERIFYING_OWNERSHIP,
+                "Rohan Confidential",
+                LocalDateTime.of(2026, 11, 14, 16, 43)
+        );
+        queuedItem.setBrand("Samsung");
+        queuedItem.setCustodyLocation("Locked Vault Locker #7");
+        queuedItem.setSpecificLocationDetails("Seminar Room 204 Front Desk");
+        queuedItem.setDistinguishingFeatures("Cracked top corner");
+        queuedItem.setReporterEmail("rohan.hidden@college.edu");
+        Item saved = itemService.reportItem(queuedItem, "Internal verification note: passport check pending", "Officer Private");
+
+        mockMvc.perform(get("/").with(anonymous()))
+                .andExpect(status().isOk())
+                .andExpect(model().attributeDoesNotExist("verificationQueue"))
+                .andExpect(model().attributeDoesNotExist("recentActivities"))
+                .andExpect(result -> {
+                    @SuppressWarnings("unchecked")
+                    var recentItems = (java.util.List<?>) result.getModelAndView().getModel().get("recentItems");
+                    assertThat(recentItems).isNotEmpty();
+                    assertThat(recentItems.get(0)).isInstanceOf(PublicItemView.class);
+                    PublicItemView publicItem = (PublicItemView) recentItems.get(0);
+                    assertThat(publicItem.getTitle()).isEqualTo("Found Item - Electronics & Gadgets");
+                    assertThat(publicItem.getLocation()).isEqualTo("Academic & Lab Area");
+                    assertThat(publicItem.getEventDate()).isEqualTo(java.time.LocalDate.of(2026, 11, 14));
+                    assertThat(publicItem.getSafeSummary()).contains("Academic & Lab Area");
+
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(html).contains("Found Item - Electronics &amp; Gadgets");
+                    assertThat(html).contains("Academic &amp; Lab Area");
+                    assertThat(html).contains("14 Nov 2026");
+                    assertThat(html).doesNotContain("16:43");
+                    assertThat(html).doesNotContain("Silver Tablet");
+                    assertThat(html).doesNotContain("9876543210");
+                    assertThat(html).doesNotContain("Academic Block B");
+                    assertThat(html).doesNotContain("Room 204");
+                    assertThat(html).doesNotContain("Counter 3");
+                    assertThat(html).doesNotContain("Verification &amp; Custody Review Queue");
+                    assertThat(html).doesNotContain("Custody Audit Feed");
+                    assertThat(html).doesNotContain("Locked Vault Locker #7");
+                    assertThat(html).doesNotContain("Rohan Confidential");
+                    assertThat(html).doesNotContain("rohan.hidden@college.edu");
+                    assertThat(html).doesNotContain("Internal verification note: passport check pending");
+                    assertThat(html).doesNotContain("Officer Private");
+                    assertThat(html).doesNotContain("secret serial 998877");
+                    assertThat(html).doesNotContain("Seminar Room 204 Front Desk");
+                    assertThat(html).doesNotContain("Cracked top corner");
+                    assertThat(html).doesNotContain("Ticket #" + saved.getId());
                 });
     }
 }

@@ -370,21 +370,16 @@ public class Item {
 
     /**
      * Checks whether this item belongs to the given authenticated user.
-     * Compares user IDs strictly when {@link #reporter} is linked, and falls back
-     * to case-insensitive {@link #reporterEmail} matching only for unlinked legacy items.
+     * Ownership is strictly governed by the linked {@link #reporter} User foreign key;
+     * legacy unlinked records ({@code reporter == null}) cannot be claimed via an
+     * unverified email match and must be reviewed manually by administrators.
      */
     @Transient
     public boolean isOwnedBy(Long authenticatedUserId, String authenticatedEmail) {
-        if (this.reporter != null) {
-            return authenticatedUserId != null
-                    && this.reporter.getId() != null
-                    && this.reporter.getId().equals(authenticatedUserId);
+        if (this.reporter == null || this.reporter.getId() == null || authenticatedUserId == null) {
+            return false;
         }
-        return authenticatedEmail != null
-                && !authenticatedEmail.isBlank()
-                && this.reporterEmail != null
-                && !this.reporterEmail.isBlank()
-                && this.reporterEmail.equalsIgnoreCase(authenticatedEmail.trim());
+        return this.reporter.getId().equals(authenticatedUserId);
     }
 
     /**

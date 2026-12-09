@@ -1,8 +1,11 @@
 package com.campusfind.controller;
 
+import com.campusfind.dto.CatalogItemView;
 import com.campusfind.dto.ItemReportForm;
 import com.campusfind.dto.ItemStatusUpdateForm;
 import com.campusfind.dto.MatchSuggestion;
+import com.campusfind.dto.OwnerHistoryView;
+import com.campusfind.dto.PublicItemView;
 import com.campusfind.entity.Item;
 import com.campusfind.entity.ItemHistory;
 import com.campusfind.entity.User;
@@ -20,6 +23,8 @@ import com.campusfind.service.ItemMatchingService;
 import com.campusfind.service.ItemService;
 import com.campusfind.service.StatusTransitionService;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.propertyeditors.StringTrimmerEditor;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
@@ -46,10 +51,10 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.io.IOException;
 import java.security.Principal;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Controller managing catalog browsing, multi-criteria filtering, item reporting forms,
@@ -58,6 +63,8 @@ import java.util.concurrent.TimeUnit;
 @Controller
 @RequestMapping("/items")
 public class ItemWebController {
+
+    private static final Logger log = LoggerFactory.getLogger(ItemWebController.class);
 
     private static final String SELF_RECOVERY_ACTOR_LABEL = "Student Owner";
     private static final String ADMIN_DEFAULT_ACTOR_LABEL = "Campus Administration";
@@ -90,15 +97,30 @@ public class ItemWebController {
                             @RequestParam(required = false) ItemStatus status,
                             @RequestParam(defaultValue = "0") int page,
                             @RequestParam(defaultValue = "10") int size,
+                            Authentication authentication,
                             Model model) {
         // Enforce safe page boundary
         int pageIndex = Math.max(0, page);
         int pageSize = (size > 0 && size <= 50) ? size : 10;
 
+        boolean isAdmin = isAdmin(authentication);
+        boolean isStudent = isStudent(authentication);
+        Long authenticatedUserId = isStudent
+                ? resolveAuthenticatedUser(authentication).map(User::getId).orElse(null)
+                : null;
+
         PageRequest pageRequest = PageRequest.of(pageIndex, pageSize, Sort.by(Sort.Direction.DESC, "dateEvent"));
-        Page<Item> itemPage = itemService.searchItems(keyword, reportType, category, status, pageRequest);
+        Page<Item> rawPage = isAdmin
+                ? itemService.searchItems(keyword, reportType, category, status, pageRequest)
+                : itemService.searchPublicItems(keyword, reportType, category, status, pageRequest);
+
+        Page<CatalogItemView> itemPage = rawPage.map(item -> {
+            boolean canView = isAdmin || (isStudent && item.isOwnedBy(authenticatedUserId, null));
+            return CatalogItemView.forViewer(item, canView);
+        });
 
         model.addAttribute("itemsPage", itemPage);
+        model.addAttribute("isAdmin", isAdmin);
         model.addAttribute("keyword", keyword);
         model.addAttribute("selectedReportType", reportType);
         model.addAttribute("selectedCategory", category);
@@ -201,24 +223,26 @@ public class ItemWebController {
             }
         }
 
+        if (hasRelevantValidationErrors(bindingResult, adminIntake)) {
+            return renderValidationFailureView(formViewName, form, adminIntake, studentUser, model);
+        }
+
         String imagePath = null;
         if (form.getPhoto() != null && !form.getPhoto().isEmpty()) {
             try {
                 imagePath = imageStorageService.storeImage(form.getPhoto());
-            } catch (IllegalArgumentException ex) {
+            } catch (IllegalArgumentException | SecurityException ex) {
                 bindingResult.rejectValue("photo", "invalid.photo", ex.getMessage());
             } catch (IOException ex) {
-                bindingResult.rejectValue("photo", "upload.failed", "Failed to store image: " + ex.getMessage());
+                log.warn("Failed to store uploaded photo for report submission");
+                bindingResult.rejectValue("photo", "upload.failed",
+                        "Failed to store uploaded photo. Please verify the file and try again.");
             }
         }
 
-        if (hasRelevantValidationErrors(bindingResult, adminIntake)) {
-            if (!adminIntake) {
-                form.setReporterName(studentUser.getFullName());
-                form.setReporterEmail(studentUser.getEmail());
-            }
-            model.addAttribute("categories", ItemCategory.values());
-            return formViewName;
+        if (bindingResult.hasFieldErrors("photo") || hasRelevantValidationErrors(bindingResult, adminIntake)) {
+            deleteNewlyStoredImageSafely(imagePath);
+            return renderValidationFailureView(formViewName, form, adminIntake, studentUser, model);
         }
 
         Item item = form.toEntity();
@@ -243,10 +267,39 @@ public class ItemWebController {
             initialActor = resolveAdminDisplayLabel(authentication);
         }
 
-        Item savedItem = itemService.reportItem(item, form.getInitialRemarks(), initialActor);
-        redirectAttributes.addFlashAttribute("successMessage",
-                successMessagePrefix + savedItem.getId());
-        return "redirect:/items/" + savedItem.getId();
+        try {
+            Item savedItem = itemService.reportItem(item, form.getInitialRemarks(), initialActor);
+            redirectAttributes.addFlashAttribute("successMessage",
+                    successMessagePrefix + savedItem.getId());
+            return "redirect:/items/" + savedItem.getId();
+        } catch (RuntimeException ex) {
+            deleteNewlyStoredImageSafely(imagePath);
+            throw ex;
+        }
+    }
+
+    private String renderValidationFailureView(String formViewName,
+                                               ItemReportForm form,
+                                               boolean adminIntake,
+                                               User studentUser,
+                                               Model model) {
+        if (!adminIntake && studentUser != null) {
+            form.setReporterName(studentUser.getFullName());
+            form.setReporterEmail(studentUser.getEmail());
+        }
+        model.addAttribute("categories", ItemCategory.values());
+        return formViewName;
+    }
+
+    private void deleteNewlyStoredImageSafely(String newlyStoredImagePath) {
+        if (newlyStoredImagePath == null || newlyStoredImagePath.isBlank()) {
+            return;
+        }
+        try {
+            imageStorageService.deleteImage(newlyStoredImagePath);
+        } catch (RuntimeException ex) {
+            log.warn("Failed to clean up newly stored photo '{}' after submission failure", newlyStoredImagePath);
+        }
     }
 
     private boolean hasRelevantValidationErrors(BindingResult bindingResult, boolean adminIntake) {
@@ -266,21 +319,37 @@ public class ItemWebController {
     @GetMapping("/{id}")
     public String showItemDetails(@PathVariable Long id, Model model, Authentication authentication) {
         Item item = itemService.getItemById(id);
-        List<ItemHistory> histories = itemService.getItemHistory(id);
-        Set<ItemStatus> allowedTransitions = statusTransitionService.getAllowedTargetStatuses(
-                item.getReportType(), item.getStatus()
-        );
-        List<MatchSuggestion> matches = itemMatchingService.findMatchesForItem(item);
 
+        boolean isAdmin = isAdmin(authentication);
         boolean isOwner = isStudent(authentication) && isOwnedByCurrentUser(item, authentication);
+        boolean canViewFullDetails = isAdmin || isOwner;
 
-        model.addAttribute("item", item);
+        List<?> histories;
+        if (isAdmin) {
+            histories = itemService.getItemHistory(id);
+        } else if (isOwner) {
+            histories = itemService.getItemHistory(id).stream()
+                    .map(OwnerHistoryView::from)
+                    .toList();
+        } else {
+            histories = Collections.emptyList();
+        }
+        Set<ItemStatus> allowedTransitions = isAdmin
+                ? statusTransitionService.getAllowedTargetStatuses(item.getReportType(), item.getStatus())
+                : Collections.emptySet();
+        List<MatchSuggestion> matches = isAdmin
+                ? itemMatchingService.findMatchesForItem(item)
+                : Collections.emptyList();
+
+        model.addAttribute("item", canViewFullDetails ? item : PublicItemView.from(item));
         model.addAttribute("histories", histories);
         model.addAttribute("allowedTransitions", allowedTransitions);
         model.addAttribute("matches", matches);
         model.addAttribute("isOwner", isOwner);
+        model.addAttribute("isAdmin", isAdmin);
+        model.addAttribute("canViewFullDetails", canViewFullDetails);
 
-        if (!model.containsAttribute("statusForm")) {
+        if (isAdmin && !model.containsAttribute("statusForm")) {
             model.addAttribute("statusForm", new ItemStatusUpdateForm());
         }
 
@@ -579,9 +648,20 @@ public class ItemWebController {
     }
 
     @GetMapping("/{id}/photo")
-    public ResponseEntity<Resource> getItemPhoto(@PathVariable Long id) {
-        Item item = itemService.getItemById(id);
-        if (item.getImagePath() == null || item.getImagePath().isBlank()) {
+    public ResponseEntity<Resource> getItemPhoto(@PathVariable Long id, Authentication authentication) {
+        if (!isAuthenticatedUser(authentication)) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Item item;
+        try {
+            item = itemService.getItemById(id);
+        } catch (ResourceNotFoundException ex) {
+            return ResponseEntity.notFound().build();
+        }
+
+        boolean authorized = isAdmin(authentication) || isVerifiedDatabaseOwner(item, authentication);
+        if (!authorized || item.getImagePath() == null || item.getImagePath().isBlank()) {
             return ResponseEntity.notFound().build();
         }
 
@@ -592,10 +672,20 @@ public class ItemWebController {
             return ResponseEntity.ok()
                     .header(HttpHeaders.CONTENT_TYPE, contentType)
                     .header("X-Content-Type-Options", "nosniff")
-                    .cacheControl(CacheControl.maxAge(1, TimeUnit.HOURS).cachePrivate())
+                    .cacheControl(CacheControl.noStore())
                     .body(resource);
         } catch (IOException | SecurityException e) {
             return ResponseEntity.notFound().build();
         }
+    }
+
+    private boolean isVerifiedDatabaseOwner(Item item, Authentication authentication) {
+        if (!isStudent(authentication)) {
+            return false;
+        }
+        return resolveAuthenticatedUser(authentication)
+                .map(User::getId)
+                .map(userId -> item.isOwnedBy(userId, null))
+                .orElse(false);
     }
 }

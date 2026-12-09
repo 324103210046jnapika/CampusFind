@@ -8,6 +8,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Custom UserDetails implementation wrapping the User entity for Spring Security context.
@@ -75,5 +76,25 @@ public class CustomUserDetails implements UserDetails {
     @Override
     public boolean isEnabled() {
         return user.isEnabled();
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
+        CustomUserDetails other = (CustomUserDetails) o;
+        Long thisId = getId();
+        Long otherId = other.getId();
+        return thisId != null && Objects.equals(thisId, otherId);
+    }
+
+    @Override
+    public int hashCode() {
+        Long id = getId();
+        return id != null ? Long.hashCode(id) : System.identityHashCode(this);
     }
 }

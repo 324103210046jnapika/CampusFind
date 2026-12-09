@@ -158,7 +158,7 @@ class ItemServiceTests {
     void getItemHistoryReturnsTimeline() {
         when(itemRepository.existsById(101L)).thenReturn(true);
         ItemHistory history = new ItemHistory(sampleLostItem, ItemStatus.REPORTED_LOST, ItemStatus.REPORTED_LOST, "Init", "Admin");
-        when(itemHistoryRepository.findByItemIdOrderByChangedAtDesc(101L)).thenReturn(List.of(history));
+        when(itemHistoryRepository.findByItemIdOrderByChangedAtDescIdDesc(101L)).thenReturn(List.of(history));
 
         List<ItemHistory> result = itemService.getItemHistory(101L);
         assertThat(result).hasSize(1);

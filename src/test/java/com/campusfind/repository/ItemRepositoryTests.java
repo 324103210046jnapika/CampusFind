@@ -1,5 +1,6 @@
 package com.campusfind.repository;
 
+import com.campusfind.dto.PublicItemView;
 import com.campusfind.entity.Item;
 import com.campusfind.entity.ItemHistory;
 import com.campusfind.enums.ItemCategory;
@@ -19,7 +20,9 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -173,7 +176,7 @@ class ItemRepositoryTests {
         ItemHistory history2 = new ItemHistory(savedFoundItem, ItemStatus.REPORTED_FOUND, ItemStatus.CLAIMED, "Student ID verified", "Security Desk");
         entityManager.persistAndFlush(history2);
 
-        List<ItemHistory> histories = itemHistoryRepository.findByItemIdOrderByChangedAtDesc(savedFoundItem.getId());
+        List<ItemHistory> histories = itemHistoryRepository.findByItemIdOrderByChangedAtDescIdDesc(savedFoundItem.getId());
         assertThat(histories).hasSize(2);
         assertThat(histories.get(0).getNewStatus()).isEqualTo(ItemStatus.CLAIMED);
 
@@ -209,5 +212,139 @@ class ItemRepositoryTests {
 
         assertThatThrownBy(() -> entityManager.persistAndFlush(invalidItem))
                 .isInstanceOf(Exception.class);
+    }
+
+    @Test
+    @DisplayName("History ordering uses descending ID tiebreaker when changedAt timestamps are identical")
+    void historyOrderingBreaksTimestampTiesByDescendingId() {
+        LocalDateTime identicalTimestamp = LocalDateTime.of(2026, 12, 1, 12, 0, 0);
+
+        ItemHistory earlierRecord = new ItemHistory(
+                savedLostItem,
+                ItemStatus.REPORTED_LOST,
+                ItemStatus.POTENTIALLY_FOUND,
+                "Earlier event at same timestamp",
+                "Campus Admin"
+        );
+        earlierRecord.setChangedAt(identicalTimestamp);
+        earlierRecord = entityManager.persistAndFlush(earlierRecord);
+
+        ItemHistory laterRecord = new ItemHistory(
+                savedLostItem,
+                ItemStatus.POTENTIALLY_FOUND,
+                ItemStatus.VERIFYING_OWNERSHIP,
+                "Later event at same timestamp",
+                "Campus Admin"
+        );
+        laterRecord.setChangedAt(identicalTimestamp);
+        laterRecord = entityManager.persistAndFlush(laterRecord);
+
+        assertThat(laterRecord.getId()).isGreaterThan(earlierRecord.getId());
+
+        List<ItemHistory> ordered = itemHistoryRepository.findByItemIdOrderByChangedAtDescIdDesc(savedLostItem.getId());
+        assertThat(ordered).hasSize(2);
+        assertThat(ordered.get(0).getId()).isEqualTo(laterRecord.getId());
+        assertThat(ordered.get(1).getId()).isEqualTo(earlierRecord.getId());
+    }
+
+    @Test
+    @DisplayName("Public zone projection and ItemSpecification.filterPublic agree across all separators and negative cases")
+    void publicZoneGeneralizationAndDatabaseFilterAgreeAcrossAllSeparators() {
+        Map<String, String> expectedZonesByRawLocation = new LinkedHashMap<>();
+        // Required positive cases & all supported separators (, . - / ( ) # : ; \t \r \n)
+        expectedZonesByRawLocation.put("reading.hall", "Library Area");
+        expectedZonesByRawLocation.put("science\tlab", "Academic & Lab Area");
+        expectedZonesByRawLocation.put("sports\ncomplex", "Sports & Recreation Area");
+        expectedZonesByRawLocation.put("library/room 204", "Library Area");
+        expectedZonesByRawLocation.put("academic-block", "Academic & Lab Area");
+        expectedZonesByRawLocation.put("(hostel) room 12", "Hostel & Residential Area");
+        expectedZonesByRawLocation.put("gate#1", "Administration & Campus Entrance");
+        expectedZonesByRawLocation.put("security:desk 2", "Administration & Campus Entrance");
+        expectedZonesByRawLocation.put("cafeteria;counter 3", "Cafeteria & Student Union");
+        expectedZonesByRawLocation.put("dorm\rwing", "Hostel & Residential Area");
+        expectedZonesByRawLocation.put("dining,hall east", "Cafeteria & Student Union");
+        expectedZonesByRawLocation.put("sports ground", "Sports & Recreation Area");
+        // Zone precedence case: matches Library Area first, must NOT appear in Academic & Lab Area searches
+        expectedZonesByRawLocation.put("Library Science Lab", "Library Area");
+        // Required negative / unmapped cases -> Campus Grounds
+        expectedZonesByRawLocation.put("ground floor, room 204", "Campus Grounds");
+        expectedZonesByRawLocation.put("label counter", "Campus Grounds");
+        expectedZonesByRawLocation.put("north courtyard annex 9", "Campus Grounds");
+
+        int idx = 0;
+        for (Map.Entry<String, String> entry : expectedZonesByRawLocation.entrySet()) {
+            String rawLocation = entry.getKey();
+            String expectedZone = entry.getValue();
+
+            assertThat(PublicItemView.generalizeLocation(rawLocation))
+                    .as("PublicItemView.generalizeLocation for '%s'", rawLocation)
+                    .isEqualTo(expectedZone);
+
+            Item item = new Item();
+            item.setTitle("Synthetic Item " + (++idx));
+            item.setCategory(ItemCategory.OTHERS);
+            item.setDescription("Synthetic description");
+            item.setLocation(rawLocation);
+            item.setReportType(ReportType.LOST);
+            item.setStatus(ItemStatus.REPORTED_LOST);
+            item.setReporterName("Reporter");
+            item.setDateEvent(LocalDateTime.of(2026, 12, 2, 10, 0).plusMinutes(idx));
+            Item persisted = entityManager.persistAndFlush(item);
+
+            PublicItemView projected = PublicItemView.from(persisted);
+            assertThat(projected.getLocation()).isEqualTo(expectedZone);
+            assertThat(projected.getLocation()).isNotEqualTo(rawLocation);
+        }
+
+        List<Item> allPersistedItems = itemRepository.findAll();
+
+        // For every approved campus zone and every alias, DB query matches ONLY items projected to that zone
+        for (PublicItemView.CampusZone zone : PublicItemView.getApprovedCampusZones()) {
+            List<Long> expectedIdsForZone = allPersistedItems.stream()
+                    .filter(i -> zone.publicLabel().equals(PublicItemView.generalizeLocation(i.getLocation())))
+                    .map(Item::getId)
+                    .toList();
+            assertThat(expectedIdsForZone)
+                    .as("Expected at least one fixture for zone %s", zone.publicLabel())
+                    .isNotEmpty();
+
+            List<Item> byLabel = itemRepository.findAll(
+                    ItemSpecification.filterPublic(zone.publicLabel(), null, null, null)
+            );
+            assertThat(byLabel)
+                    .as("DB filterPublic for zone label '%s'", zone.publicLabel())
+                    .extracting(Item::getId)
+                    .containsExactlyInAnyOrderElementsOf(expectedIdsForZone);
+            assertThat(byLabel)
+                    .allSatisfy(i -> assertThat(PublicItemView.generalizeLocation(i.getLocation()))
+                            .isEqualTo(zone.publicLabel()));
+
+            for (String alias : zone.matchTerms()) {
+                List<Item> byAlias = itemRepository.findAll(
+                        ItemSpecification.filterPublic(alias, null, null, null)
+                );
+                assertThat(byAlias)
+                        .as("DB filterPublic for alias '%s' of zone '%s'", alias, zone.publicLabel())
+                        .allSatisfy(i -> assertThat(PublicItemView.generalizeLocation(i.getLocation()))
+                                .isEqualTo(zone.publicLabel()));
+            }
+        }
+
+        // Searching "Campus Grounds" returns ONLY unmapped/negative cases and excludes ALL approved-zone records
+        List<Long> expectedCampusGroundsIds = allPersistedItems.stream()
+                .filter(i -> PublicItemView.DEFAULT_CAMPUS_AREA.equals(PublicItemView.generalizeLocation(i.getLocation())))
+                .map(Item::getId)
+                .toList();
+        assertThat(expectedCampusGroundsIds).hasSize(3);
+
+        List<Item> campusGroundsResults = itemRepository.findAll(
+                ItemSpecification.filterPublic(PublicItemView.DEFAULT_CAMPUS_AREA, null, null, null)
+        );
+        assertThat(campusGroundsResults)
+                .extracting(Item::getId)
+                .containsExactlyInAnyOrderElementsOf(expectedCampusGroundsIds);
+        assertThat(campusGroundsResults)
+                .allSatisfy(i -> assertThat(PublicItemView.generalizeLocation(i.getLocation()))
+                        .isEqualTo(PublicItemView.DEFAULT_CAMPUS_AREA));
     }
 }

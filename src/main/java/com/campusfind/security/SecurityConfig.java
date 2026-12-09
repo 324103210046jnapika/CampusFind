@@ -1,5 +1,6 @@
 package com.campusfind.security;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -11,6 +12,8 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
+import org.springframework.util.StringUtils;
 
 /**
  * Spring Security 6 configuration establishing role-based authorization,
@@ -22,9 +25,24 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     private final CustomUserDetailsService userDetailsService;
+    private final String rememberMeKey;
 
-    public SecurityConfig(CustomUserDetailsService userDetailsService) {
+    public SecurityConfig(
+            CustomUserDetailsService userDetailsService,
+            @Value("${app.security.remember-me.key:}") String rememberMeKey) {
+        if (!StringUtils.hasText(rememberMeKey)) {
+            throw new IllegalStateException(
+                    "Remember-me signing requires the REMEMBER_ME_KEY environment variable "
+                    + "(or app.security.remember-me.key property) to be explicitly configured and non-blank. "
+                    + "No default remember-me key is provided.");
+        }
         this.userDetailsService = userDetailsService;
+        this.rememberMeKey = rememberMeKey;
+    }
+
+    @Bean
+    public HttpSessionEventPublisher httpSessionEventPublisher() {
+        return new HttpSessionEventPublisher();
     }
 
     @Bean
@@ -47,8 +65,11 @@ public class SecurityConfig {
                         // Actuator health check and info
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
 
-                        // Public catalog browsing, search, item detail, and image streaming
-                        .requestMatchers(HttpMethod.GET, "/", "/dashboard", "/items", "/items/*", "/items/*/photo").permitAll()
+                        // Public catalog browsing, search, and item detail pages
+                        .requestMatchers(HttpMethod.GET, "/", "/dashboard", "/items", "/items/*").permitAll()
+
+                        // Protected item photo streaming (owner or admin enforced in controller)
+                        .requestMatchers(HttpMethod.GET, "/items/*/photo").authenticated()
 
                         // Public authentication endpoints
                         .requestMatchers("/login", "/register").permitAll()
@@ -82,7 +103,7 @@ public class SecurityConfig {
                 )
                 .rememberMe(remember -> remember
                         .userDetailsService(userDetailsService)
-                        .key("campusfind-remember-me-key-2026")
+                        .key(rememberMeKey)
                         .tokenValiditySeconds(86400 * 14) // 14 days
                         .rememberMeParameter("remember-me")
                 )

@@ -64,6 +64,15 @@ public interface ItemService {
                            Pageable pageable);
 
     /**
+     * Searches and filters items using only public catalog fields (title and general location).
+     */
+    Page<Item> searchPublicItems(String keyword,
+                                 ReportType reportType,
+                                 ItemCategory category,
+                                 ItemStatus status,
+                                 Pageable pageable);
+
+    /**
      * Updates an item's status through the validated state machine.
      *
      * @param itemId    identifier of the item

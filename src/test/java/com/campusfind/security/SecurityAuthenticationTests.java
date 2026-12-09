@@ -12,30 +12,54 @@ import com.campusfind.service.ItemService;
 import com.campusfind.service.UserService;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpSessionEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
+import org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationEvent;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.event.ApplicationEventMulticaster;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.security.web.session.HttpSessionCreatedEvent;
+import org.springframework.security.web.session.HttpSessionDestroyedEvent;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.web.context.WebApplicationContext;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.logout;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -67,6 +91,15 @@ class SecurityAuthenticationTests {
 
     @Autowired
     private ItemService itemService;
+
+    @Autowired
+    private ApplicationContext applicationContext;
+
+    @Autowired
+    private WebApplicationContext webApplicationContext;
+
+    @Autowired
+    private HttpSessionEventPublisher httpSessionEventPublisher;
 
     @MockBean
     private JavaMailSender mailSender;
@@ -318,5 +351,236 @@ class SecurityAuthenticationTests {
     void contactOwnerWithoutCsrfIsForbidden() throws Exception {
         mockMvc.perform(post("/items/{id}/contact-owner", sampleItem.getId()))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("ApplicationContext registers HttpSessionEventPublisher bean for session lifecycle events")
+    void applicationContextRegistersHttpSessionEventPublisherBean() {
+        assertThat(httpSessionEventPublisher).isNotNull();
+        assertThat(applicationContext.getBeansOfType(HttpSessionEventPublisher.class)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Remember-me login issues 14-day cookie and authenticates follow-up requests using externalized test key")
+    void rememberMeAuthenticationWorksWithExternalizedKey() throws Exception {
+        userService.createStudentUser("Meera Nair", "meera@college.edu", "888999", "Student@123");
+
+        MvcResult loginResult = mockMvc.perform(post("/login")
+                        .with(csrf())
+                        .param("email", "meera@college.edu")
+                        .param("password", "Student@123")
+                        .param("remember-me", "on"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard"))
+                .andReturn();
+
+        Cookie rememberMeCookie = loginResult.getResponse().getCookie("remember-me");
+        assertThat(rememberMeCookie).isNotNull();
+        assertThat(rememberMeCookie.getValue()).isNotBlank();
+        assertThat(rememberMeCookie.getMaxAge()).isEqualTo(86400 * 14);
+
+        // Fresh stateless request carrying only remember-me cookie (no HttpSession) must authenticate cleanly
+        mockMvc.perform(get("/items/report/lost").cookie(rememberMeCookie))
+                .andExpect(status().isOk())
+                .andExpect(view().name("items/report-lost"));
+
+        // Tampered remember-me cookie must not authenticate
+        Cookie tamperedCookie = new Cookie("remember-me", rememberMeCookie.getValue() + "tampered");
+        mockMvc.perform(get("/items/report/lost").cookie(tamperedCookie))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
+
+        // Logout clears remember-me cookie
+        MvcResult logoutResult = mockMvc.perform(post("/logout")
+                        .with(csrf())
+                        .cookie(rememberMeCookie))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login?logout=true"))
+                .andReturn();
+        Cookie clearedCookie = logoutResult.getResponse().getCookie("remember-me");
+        assertThat(clearedCookie).isNotNull();
+        assertThat(clearedCookie.getMaxAge()).isZero();
+    }
+
+    @Test
+    @DisplayName("Production configuration fails clearly when REMEMBER_ME_KEY is missing or blank")
+    void productionConfigurationFailsWhenRememberMeKeyMissingOrBlank() {
+        WebApplicationContextRunner prodRunner = new WebApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withConfiguration(AutoConfigurations.of(
+                        PropertyPlaceholderAutoConfiguration.class,
+                        WebMvcAutoConfiguration.class))
+                .withBean(CustomUserDetailsService.class, () -> mock(CustomUserDetailsService.class))
+                .withBean(AuthenticationConfiguration.class, () -> mock(AuthenticationConfiguration.class))
+                .withUserConfiguration(SecurityConfig.class);
+
+        if (System.getenv("REMEMBER_ME_KEY") == null) {
+            prodRunner.withPropertyValues("spring.profiles.active=prod")
+                    .run(context -> {
+                        assertThat(context).hasFailed();
+                        assertThat(context.getStartupFailure())
+                                .hasStackTraceContaining("REMEMBER_ME_KEY");
+                    });
+        }
+
+        prodRunner.withPropertyValues("spring.profiles.active=prod", "REMEMBER_ME_KEY=")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure())
+                            .hasStackTraceContaining("REMEMBER_ME_KEY")
+                            .hasStackTraceContaining("non-blank");
+                });
+
+        prodRunner.withPropertyValues("spring.profiles.active=prod", "REMEMBER_ME_KEY=   ")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure())
+                            .hasStackTraceContaining("REMEMBER_ME_KEY")
+                            .hasStackTraceContaining("non-blank");
+                });
+
+        // Confirm valid non-blank REMEMBER_ME_KEY allows SecurityConfig instantiation in prod profile
+        prodRunner.withPropertyValues("spring.profiles.active=prod", "REMEMBER_ME_KEY=valid-ephemeral-unit-test-value")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(SecurityConfig.class);
+                    assertThat(context).hasSingleBean(HttpSessionEventPublisher.class);
+                });
+    }
+
+    @Test
+    @DisplayName("HttpSessionEventPublisher publishes HttpSessionCreatedEvent and HttpSessionDestroyedEvent to ApplicationContext")
+    void httpSessionEventPublisherPublishesSessionLifecycleEvents() throws Exception {
+        userService.createStudentUser("Lifecycle Student", "lifecycle@college.edu", "999000", "Student@123");
+
+        MvcResult loginResult = mockMvc.perform(post("/login")
+                        .with(csrf())
+                        .param("email", "lifecycle@college.edu")
+                        .param("password", "Student@123"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard"))
+                .andReturn();
+
+        HttpSession session = loginResult.getRequest().getSession(false);
+        assertThat(session).isNotNull();
+
+        List<String> createdSessionIds = new ArrayList<>();
+        List<String> destroyedSessionIds = new ArrayList<>();
+
+        ApplicationEventMulticaster multicaster = applicationContext.getBean(ApplicationEventMulticaster.class);
+        ApplicationListener<ApplicationEvent> listener = event -> {
+            if (event instanceof HttpSessionCreatedEvent created) {
+                createdSessionIds.add(created.getSession().getId());
+            } else if (event instanceof HttpSessionDestroyedEvent destroyed) {
+                destroyedSessionIds.add(destroyed.getId());
+            }
+        };
+
+        multicaster.addApplicationListener(listener);
+        try {
+            HttpSessionEvent sessionEvent = new HttpSessionEvent(session);
+            httpSessionEventPublisher.sessionCreated(sessionEvent);
+            httpSessionEventPublisher.sessionDestroyed(sessionEvent);
+        } finally {
+            multicaster.removeApplicationListener(listener);
+        }
+
+        assertThat(createdSessionIds).containsExactly(session.getId());
+        assertThat(destroyedSessionIds).containsExactly(session.getId());
+    }
+
+    @Test
+    @DisplayName("Session concurrency enforces max 2 active sessions per user, expires oldest on 3rd login, and cleans up destroyed sessions")
+    void sessionConcurrencyEnforcesMaxTwoSessionsAndExpiresOldest() throws Exception {
+        userService.createStudentUser("Concurrent Student", "concurrent@college.edu", "999111", "Student@123");
+
+        MockHttpSession session1 = new MockHttpSession(webApplicationContext.getServletContext());
+        MockHttpSession session2 = new MockHttpSession(webApplicationContext.getServletContext());
+        MockHttpSession session3 = new MockHttpSession(webApplicationContext.getServletContext());
+
+        // Logins 1 and 2 succeed and both remain active
+        mockMvc.perform(post("/login").session(session1).with(csrf())
+                        .param("email", "concurrent@college.edu")
+                        .param("password", "Student@123"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard"));
+
+        mockMvc.perform(post("/login").session(session2).with(csrf())
+                        .param("email", "concurrent@college.edu")
+                        .param("password", "Student@123"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard"));
+
+        mockMvc.perform(get("/items/report/lost").session(session1)).andExpect(status().isOk());
+        mockMvc.perform(get("/items/report/lost").session(session2)).andExpect(status().isOk());
+
+        // Login 3 succeeds (maxSessionsPreventsLogin = false) and expires the oldest session (session1)
+        mockMvc.perform(post("/login").session(session3).with(csrf())
+                        .param("email", "concurrent@college.edu")
+                        .param("password", "Student@123"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard"));
+
+        mockMvc.perform(get("/items/report/lost").session(session2)).andExpect(status().isOk());
+        mockMvc.perform(get("/items/report/lost").session(session3)).andExpect(status().isOk());
+
+        mockMvc.perform(get("/items/report/lost").session(session1))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("This session has been expired")));
+        assertThat(session1.isInvalid()).isTrue();
+
+        // After session2 is destroyed via HttpSessionEventPublisher, a new login keeps session3 active
+        httpSessionEventPublisher.sessionDestroyed(new HttpSessionEvent(session2));
+
+        MockHttpSession session4 = new MockHttpSession(webApplicationContext.getServletContext());
+        mockMvc.perform(post("/login").session(session4).with(csrf())
+                        .param("email", "concurrent@college.edu")
+                        .param("password", "Student@123"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard"));
+
+        mockMvc.perform(get("/items/report/lost").session(session3)).andExpect(status().isOk());
+        mockMvc.perform(get("/items/report/lost").session(session4)).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Concurrent session limits are isolated per user and expiring one user's session does not affect another user")
+    void sessionConcurrencyLimitsAreIsolatedPerUser() throws Exception {
+        userService.createStudentUser("Student Alpha", "alpha@college.edu", "111001", "Student@123");
+        userService.createStudentUser("Student Beta", "beta@college.edu", "111002", "Student@123");
+
+        MockHttpSession alpha1 = new MockHttpSession(webApplicationContext.getServletContext());
+        MockHttpSession alpha2 = new MockHttpSession(webApplicationContext.getServletContext());
+        MockHttpSession beta1 = new MockHttpSession(webApplicationContext.getServletContext());
+        MockHttpSession beta2 = new MockHttpSession(webApplicationContext.getServletContext());
+        MockHttpSession beta3 = new MockHttpSession(webApplicationContext.getServletContext());
+
+        for (MockHttpSession alphaSession : new MockHttpSession[]{alpha1, alpha2}) {
+            mockMvc.perform(post("/login").session(alphaSession).with(csrf())
+                            .param("email", "alpha@college.edu")
+                            .param("password", "Student@123"))
+                    .andExpect(status().is3xxRedirection())
+                    .andExpect(redirectedUrl("/dashboard"));
+        }
+
+        for (MockHttpSession betaSession : new MockHttpSession[]{beta1, beta2, beta3}) {
+            mockMvc.perform(post("/login").session(betaSession).with(csrf())
+                            .param("email", "beta@college.edu")
+                            .param("password", "Student@123"))
+                    .andExpect(status().is3xxRedirection())
+                    .andExpect(redirectedUrl("/dashboard"));
+        }
+
+        // Student Beta's oldest session is expired while Beta's 2nd and 3rd remain authenticated
+        mockMvc.perform(get("/items/report/lost").session(beta1))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("This session has been expired")));
+        assertThat(beta1.isInvalid()).isTrue();
+        mockMvc.perform(get("/items/report/lost").session(beta2)).andExpect(status().isOk());
+        mockMvc.perform(get("/items/report/lost").session(beta3)).andExpect(status().isOk());
+
+        // Student Alpha's 2 active sessions remain completely unaffected
+        mockMvc.perform(get("/items/report/lost").session(alpha1)).andExpect(status().isOk());
+        mockMvc.perform(get("/items/report/lost").session(alpha2)).andExpect(status().isOk());
     }
 }

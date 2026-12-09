@@ -49,6 +49,7 @@ services:
       APP_UPLOAD_DIR: /app/uploads/items
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@campusfind.edu}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      REMEMBER_ME_KEY: ${REMEMBER_ME_KEY:?Set REMEMBER_ME_KEY in .env}
       SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-smtp.gmail.com}
       SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
       SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}

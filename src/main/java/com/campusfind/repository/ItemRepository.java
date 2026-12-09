@@ -36,18 +36,14 @@ public interface ItemRepository extends JpaRepository<Item, Long>, JpaSpecificat
     @Query("""
             SELECT i FROM Item i
             LEFT JOIN FETCH i.reporter
-            WHERE (:userId IS NOT NULL AND i.reporter IS NOT NULL AND i.reporter.id = :userId)
-               OR (i.reporter IS NULL AND :normalizedEmail <> '' AND LOWER(i.reporterEmail) = :normalizedEmail)
+            WHERE :userId IS NOT NULL AND i.reporter IS NOT NULL AND i.reporter.id = :userId
             ORDER BY i.createdAt DESC
             """)
-    java.util.List<Item> findOwnedItemsOrderByCreatedAtDesc(@Param("userId") Long userId,
-                                                            @Param("normalizedEmail") String normalizedEmail);
+    java.util.List<Item> findOwnedItemsOrderByCreatedAtDesc(@Param("userId") Long userId);
 
     @Query("""
             SELECT COUNT(i) FROM Item i
-            WHERE (:userId IS NOT NULL AND i.reporter IS NOT NULL AND i.reporter.id = :userId)
-               OR (i.reporter IS NULL AND :normalizedEmail <> '' AND LOWER(i.reporterEmail) = :normalizedEmail)
+            WHERE :userId IS NOT NULL AND i.reporter IS NOT NULL AND i.reporter.id = :userId
             """)
-    long countOwnedItems(@Param("userId") Long userId,
-                         @Param("normalizedEmail") String normalizedEmail);
+    long countOwnedItems(@Param("userId") Long userId);
 }
