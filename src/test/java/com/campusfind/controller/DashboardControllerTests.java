@@ -1,6 +1,5 @@
 package com.campusfind.controller;
 
-import com.campusfind.dto.PublicItemView;
 import com.campusfind.entity.Item;
 import com.campusfind.entity.ItemHistory;
 import com.campusfind.entity.User;
@@ -25,10 +24,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
@@ -59,33 +61,31 @@ class DashboardControllerTests {
     }
 
     @Test
-    @DisplayName("GET / returns 200 OK and renders index view with public metrics only for anonymous visitors")
-    void getRootRendersDashboard() throws Exception {
-        mockMvc.perform(get("/"))
+    @DisplayName("Anonymous GET / and GET /dashboard redirect to /login and never render operational dashboard")
+    void anonymousRootAndDashboardRedirectToLogin() throws Exception {
+        mockMvc.perform(get("/").with(anonymous()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
+
+        mockMvc.perform(get("/dashboard").with(anonymous()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
+
+        // Guest login/register pages hide authenticated operational navigation links
+        mockMvc.perform(get("/login").with(anonymous()))
                 .andExpect(status().isOk())
-                .andExpect(view().name("index"))
-                .andExpect(model().attributeExists("totalCount"))
-                .andExpect(model().attributeExists("lostCount"))
-                .andExpect(model().attributeExists("foundCount"))
-                .andExpect(model().attributeExists("resolvedCount"))
-                .andExpect(model().attributeExists("categoryCounts"))
-                .andExpect(model().attributeExists("recentItems"))
-                .andExpect(model().attributeDoesNotExist("verificationQueue"))
-                .andExpect(model().attributeDoesNotExist("recentActivities"))
-                .andExpect(model().attributeExists("recoveryRate"));
+                .andExpect(result -> {
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(html).doesNotContain("Item Catalog");
+                    assertThat(html).doesNotContain("Report Lost");
+                    assertThat(html).doesNotContain("Report Found");
+                    assertThat(html).doesNotContain("/actuator/health");
+                });
     }
 
     @Test
-    @DisplayName("GET /dashboard returns 200 OK and renders index view")
-    void getDashboardRendersIndex() throws Exception {
-        mockMvc.perform(get("/dashboard"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("index"));
-    }
-
-    @Test
-    @DisplayName("Dashboard verification queue and activity feed are hidden from public/students and retained for ADMIN")
-    void dashboardActivityFeedSanitizesEmailsForPublicAndStudent() throws Exception {
+    @DisplayName("Authenticated STUDENT dashboard renders personal metrics only with no global analytics or verification queues")
+    void studentDashboardShowsPersonalDataOnlyAndExcludesGlobalAnalytics() throws Exception {
         Item lost = new Item(
                 "Blue Backpack",
                 ItemCategory.BAGS_WALLETS,
@@ -111,27 +111,25 @@ class DashboardControllerTests {
         );
         itemHistoryRepository.save(legacySelfRecovery);
 
-        // Anonymous visitor cannot see Custody Audit Feed, Verification Queue, email, or private remarks
-        mockMvc.perform(get("/").with(anonymous()))
-                .andExpect(status().isOk())
-                .andExpect(model().attributeDoesNotExist("recentActivities"))
-                .andExpect(model().attributeDoesNotExist("verificationQueue"))
-                .andExpect(result -> {
-                    String html = result.getResponse().getContentAsString();
-                    assertThat(html).doesNotContain("priya.private@college.edu");
-                    assertThat(html).doesNotContain("Priya Nair");
-                    assertThat(html).doesNotContain("Matched at desk");
-                    assertThat(html).doesNotContain("by Student Owner");
-                    assertThat(html).doesNotContain("by Officer Raman");
-                });
-
-        // Ordinary authenticated student cannot see global Custody Audit Feed or Verification Queue
+        // Ordinary authenticated student sees student portal only (no global stats, queues, recentItems, or audit feed)
         mockMvc.perform(get("/dashboard").with(user("other.student@college.edu").roles("STUDENT")))
                 .andExpect(status().isOk())
-                .andExpect(model().attributeDoesNotExist("recentActivities"))
-                .andExpect(model().attributeDoesNotExist("verificationQueue"))
+                .andExpect(view().name("index"))
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andExpect(model().attribute("isAdmin", false))
+                .andExpect(model().attributeExists("myItems", "myItemCount", "myActiveCount", "myPendingCount", "myRecoveredCount"))
+                .andExpect(model().attributeDoesNotExist(
+                        "totalCount", "lostCount", "foundCount", "resolvedCount",
+                        "inCustodyCount", "pendingVerificationCount", "recoveryRate",
+                        "categoryCounts", "statusDistribution", "reportTypeDistribution",
+                        "recentItems", "recentActivities", "verificationQueue"))
                 .andExpect(result -> {
                     String html = result.getResponse().getContentAsString();
+                    assertThat(html).contains("My Campus Recovery Portal");
+                    assertThat(html).doesNotContain("Live Recovery Operations Analytics");
+                    assertThat(html).doesNotContain("Recent Campus Reports");
+                    assertThat(html).doesNotContain("Verification &amp; Custody Review Queue");
+                    assertThat(html).doesNotContain("Custody Audit Feed");
                     assertThat(html).doesNotContain("priya.private@college.edu");
                     assertThat(html).doesNotContain("Priya Nair");
                     assertThat(html).doesNotContain("Matched at desk");
@@ -139,13 +137,21 @@ class DashboardControllerTests {
                     assertThat(html).doesNotContain("by Officer Raman");
                 });
 
-        // Admin retains visibility of global activity feed including original legacy actor identity
+        // Admin retains full global analytics, recentItems, verificationQueue, and audit feed
         mockMvc.perform(get("/").with(user("admin@campusfind.edu").roles("ADMIN")))
                 .andExpect(status().isOk())
-                .andExpect(model().attributeExists("recentActivities"))
-                .andExpect(model().attributeExists("verificationQueue"))
+                .andExpect(view().name("index"))
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andExpect(model().attribute("isAdmin", true))
+                .andExpect(model().attributeExists(
+                        "totalCount", "lostCount", "foundCount", "resolvedCount",
+                        "inCustodyCount", "pendingVerificationCount", "recoveryRate",
+                        "categoryCounts", "statusDistribution", "reportTypeDistribution",
+                        "recentItems", "recentActivities", "verificationQueue"))
                 .andExpect(result -> {
                     String html = result.getResponse().getContentAsString();
+                    assertThat(html).contains("Live Recovery Operations Analytics");
+                    assertThat(html).contains("Recent Campus Reports");
                     assertThat(html).contains("priya.private@college.edu");
                     assertThat(html).contains("by Officer Raman");
                 });
@@ -209,8 +215,8 @@ class DashboardControllerTests {
     }
 
     @Test
-    @DisplayName("CF-SEC-01: Anonymous GET / does not expose unsafe titles, exact locations, verification queue, or private activity")
-    void anonymousHomeDoesNotExposeVerificationQueueOrPrivateActivity() throws Exception {
+    @DisplayName("Admin dashboard retains verification queue and global items while anonymous / is blocked")
+    void adminDashboardRetainsVerificationQueueWhileAnonymousBlocked() throws Exception {
         Item queuedItem = new Item(
                 "Silver Tablet belonging to Rohan 9876543210",
                 ItemCategory.ELECTRONICS,
@@ -226,44 +232,26 @@ class DashboardControllerTests {
         queuedItem.setSpecificLocationDetails("Seminar Room 204 Front Desk");
         queuedItem.setDistinguishingFeatures("Cracked top corner");
         queuedItem.setReporterEmail("rohan.hidden@college.edu");
-        Item saved = itemService.reportItem(queuedItem, "Internal verification note: passport check pending", "Officer Private");
+        Item savedQueued = itemService.reportItem(queuedItem, "Intake record", "Officer Private");
+        itemService.updateItemStatus(
+                savedQueued.getId(),
+                ItemStatus.VERIFYING_OWNERSHIP,
+                "Internal verification note: passport check pending",
+                "Officer Private"
+        );
 
         mockMvc.perform(get("/").with(anonymous()))
-                .andExpect(status().isOk())
-                .andExpect(model().attributeDoesNotExist("verificationQueue"))
-                .andExpect(model().attributeDoesNotExist("recentActivities"))
-                .andExpect(result -> {
-                    @SuppressWarnings("unchecked")
-                    var recentItems = (java.util.List<?>) result.getModelAndView().getModel().get("recentItems");
-                    assertThat(recentItems).isNotEmpty();
-                    assertThat(recentItems.get(0)).isInstanceOf(PublicItemView.class);
-                    PublicItemView publicItem = (PublicItemView) recentItems.get(0);
-                    assertThat(publicItem.getTitle()).isEqualTo("Found Item - Electronics & Gadgets");
-                    assertThat(publicItem.getLocation()).isEqualTo("Academic & Lab Area");
-                    assertThat(publicItem.getEventDate()).isEqualTo(java.time.LocalDate.of(2026, 11, 14));
-                    assertThat(publicItem.getSafeSummary()).contains("Academic & Lab Area");
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
 
+        mockMvc.perform(get("/dashboard").with(user("admin@campusfind.edu").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(model().attributeExists("verificationQueue", "recentActivities", "recentItems"))
+                .andExpect(result -> {
                     String html = result.getResponse().getContentAsString();
-                    assertThat(html).contains("Found Item - Electronics &amp; Gadgets");
-                    assertThat(html).contains("Academic &amp; Lab Area");
-                    assertThat(html).contains("14 Nov 2026");
-                    assertThat(html).doesNotContain("16:43");
-                    assertThat(html).doesNotContain("Silver Tablet");
-                    assertThat(html).doesNotContain("9876543210");
-                    assertThat(html).doesNotContain("Academic Block B");
-                    assertThat(html).doesNotContain("Room 204");
-                    assertThat(html).doesNotContain("Counter 3");
-                    assertThat(html).doesNotContain("Verification &amp; Custody Review Queue");
-                    assertThat(html).doesNotContain("Custody Audit Feed");
-                    assertThat(html).doesNotContain("Locked Vault Locker #7");
-                    assertThat(html).doesNotContain("Rohan Confidential");
-                    assertThat(html).doesNotContain("rohan.hidden@college.edu");
-                    assertThat(html).doesNotContain("Internal verification note: passport check pending");
-                    assertThat(html).doesNotContain("Officer Private");
-                    assertThat(html).doesNotContain("secret serial 998877");
-                    assertThat(html).doesNotContain("Seminar Room 204 Front Desk");
-                    assertThat(html).doesNotContain("Cracked top corner");
-                    assertThat(html).doesNotContain("Ticket #" + saved.getId());
+                    assertThat(html).contains("Verification &amp; Custody Review Queue");
+                    assertThat(html).contains("Custody Audit Feed");
+                    assertThat(html).contains("Silver Tablet belonging to Rohan");
                 });
     }
 }

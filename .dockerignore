@@ -3,9 +3,8 @@
 .gitignore
 .gitattributes
 
-# Maven build output: retain only the CampusFind application JAR
-target/*
-!target/campusfind-*.jar
+# Maven build output (built cleanly inside multi-stage Docker builder)
+target/
 
 # IDE and editor files
 .idea/
@@ -15,9 +14,13 @@ target/*
 .classpath
 .project
 
-# Documentation
+# Documentation, screenshots, and CI/local-only files
 docs/
 *.md
+screenshots/
+.github/
+Jenkinsfile
+INSTALLATION_STEPS.txt
 
 # Environment files and secrets (root and nested)
 .env
@@ -49,12 +52,16 @@ agent-workdir/
 agent.jar
 **/agent.jar
 
-# Logs and runtime data
+# Logs, local uploads, and local database data
 *.log
 **/*.log
 logs/
 **/logs/
 uploads/
+**/uploads/
+campusfind-uploads/
 postgres-data/
 pgdata/
 h2-data/
+*.db
+**/*.db

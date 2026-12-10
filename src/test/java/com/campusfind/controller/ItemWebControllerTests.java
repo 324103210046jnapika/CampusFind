@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
@@ -537,16 +538,11 @@ class ItemWebControllerTests {
 
     @Test
     @WithAnonymousUser
-    @DisplayName("ANONYMOUS user cannot see Contact Owner action or student's email")
+    @DisplayName("ANONYMOUS user requesting GET /items/{id} is redirected to login")
     void anonymousUserCannotSeeAdminContactOwnerAction() throws Exception {
         mockMvc.perform(get("/items/{id}", testLostItem.getId()))
-                .andExpect(status().isOk())
-                .andExpect(result -> {
-                    String html = result.getResponse().getContentAsString();
-                    assertThat(html).doesNotContain("Contact Owner");
-                    assertThat(html).doesNotContain("kraman@college.edu");
-                    assertThat(html).contains("Contact details protected");
-                });
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
     }
 
     @Test
@@ -858,17 +854,11 @@ class ItemWebControllerTests {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/items/" + savedLost.getId()));
 
-        // Anonymous visitor check: history remarks and personal email/name are hidden
+        // Anonymous visitor check: blocked and redirected to /login
         mockMvc.perform(get("/items/{id}", savedLost.getId())
                         .with(anonymous()))
-                .andExpect(status().isOk())
-                .andExpect(result -> {
-                    String html = result.getResponse().getContentAsString();
-                    assertThat(html).doesNotContain("kraman.recovery@college.edu");
-                    assertThat(html).doesNotContain("Self-recovered by student owner.");
-                    assertThat(html).doesNotContain("Initial private remark");
-                    assertThat(html).doesNotContain("K. Raman");
-                });
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
 
         // Another authenticated student check: history remarks and personal email/name are hidden
         mockMvc.perform(get("/items/{id}", savedLost.getId())
@@ -909,21 +899,11 @@ class ItemWebControllerTests {
         );
         itemHistoryRepository.saveAll(List.of(legacySelfRecovery, legacyStaffUpdate, legacyAdminEmail));
 
-        // Anonymous visitor sees no internal history, remarks, or legacy identities
+        // Anonymous visitor is redirected to /login
         mockMvc.perform(get("/items/{id}", testLostItem.getId())
                         .with(anonymous()))
-                .andExpect(status().isOk())
-                .andExpect(result -> {
-                    @SuppressWarnings("unchecked")
-                    List<ItemHistory> histories = (List<ItemHistory>) result.getModelAndView().getModel().get("histories");
-                    assertThat(histories).isEmpty();
-                    String html = result.getResponse().getContentAsString();
-                    assertThat(html).doesNotContain("legacy.student@college.edu");
-                    assertThat(html).doesNotContain("legacy.admin@campusfind.edu");
-                    assertThat(html).doesNotContain("Officer Raman");
-                    assertThat(html).doesNotContain("Desk match logged");
-                    assertThat(html).doesNotContain("Verification started");
-                });
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
 
         // Non-owner student also sees no internal history, remarks, or legacy identities
         mockMvc.perform(get("/items/{id}", testLostItem.getId())
@@ -1474,9 +1454,11 @@ class ItemWebControllerTests {
     }
 
     @Test
-    @DisplayName("CF-SEC-01 (Regression #1): Anonymous GET /items uses safe generic title and generalized campus location and blocks private keyword probing")
+    @DisplayName("CF-SEC-01 (Regression #1): Anonymous GET /items redirects to /login while non-owner STUDENT receives safe catalog fields without private keyword probing")
     void anonymousGetItemsDoesNotExposePrivateDetailsOrAllowPrivateKeywordProbing() throws Exception {
         User student = ensureUser("Meera Private", "meera.catalog@college.edu", "MC001", Role.STUDENT);
+        User browsingStudent = ensureUser("Catalog Browser", "catalog.browser@college.edu", "MC002", Role.STUDENT);
+        CustomUserDetails browserDetails = new CustomUserDetails(browsingStudent);
         Item secretFound = new Item(
                 "Leather Laptop Sleeve belonging to Meera 9111222333",
                 ItemCategory.BAGS_WALLETS,
@@ -1510,8 +1492,18 @@ class ItemWebControllerTests {
         unmappedLocationItem.setReporter(student);
         Item savedUnmapped = itemService.reportItem(unmappedLocationItem, "Private remark", student.getFullName());
 
+        // Anonymous visitors are rejected from catalog and search
         mockMvc.perform(get("/items").with(anonymous()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
+        mockMvc.perform(get("/items").param("keyword", "Library").with(anonymous()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
+
+        // Non-owner authenticated student receives safe catalog projection with no-store caching
+        mockMvc.perform(get("/items").with(user(browserDetails)))
                 .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andExpect(result -> {
                     @SuppressWarnings("unchecked")
                     var page = (org.springframework.data.domain.Page<CatalogItemView>) result.getModelAndView().getModel().get("itemsPage");
@@ -1558,10 +1550,10 @@ class ItemWebControllerTests {
                     assertThat(html).doesNotContain("Distinct Marks");
                 });
 
-        // Raw user-entered title, exact room/counter, phone, and private fields must not be searchable via keyword probing
+        // Raw user-entered title, exact room/counter, phone, and private fields must not be searchable via non-admin keyword probing
         for (String privateToken : List.of("TOKEN_PRIVATE_DESC_77", "TOKEN_MARK_88", "TOKEN_MICRO_99",
                 "Leather Laptop Sleeve", "9111222333", "2nd Floor", "Room 304", "John Doe")) {
-            mockMvc.perform(get("/items").param("keyword", privateToken).with(anonymous()))
+            mockMvc.perform(get("/items").param("keyword", privateToken).with(user(browserDetails)))
                     .andExpect(status().isOk())
                     .andExpect(result -> {
                         @SuppressWarnings("unchecked")
@@ -1570,8 +1562,8 @@ class ItemWebControllerTests {
                     });
         }
 
-        // Generalized public campus zone and category search remain functional
-        mockMvc.perform(get("/items").param("keyword", "Library").with(anonymous()))
+        // Generalized campus zone and category search remain functional for authenticated students
+        mockMvc.perform(get("/items").param("keyword", "Library").with(user(browserDetails)))
                 .andExpect(status().isOk())
                 .andExpect(result -> {
                     @SuppressWarnings("unchecked")
@@ -1581,9 +1573,11 @@ class ItemWebControllerTests {
     }
 
     @Test
-    @DisplayName("CF-SEC-01 & CF-SEC-06 (Regression #2): Anonymous GET /items/{id} hides unsafe title, exact location, private info, history remarks, and match candidates")
+    @DisplayName("CF-SEC-01 & CF-SEC-06 (Regression #2): Anonymous GET /items/{id} redirects to /login while non-owner STUDENT sees only safe summary without private fields, remarks, or matches")
     void anonymousGetItemDetailDoesNotExposePrivateInfoHistoryOrMatchCandidates() throws Exception {
         User lostStudent = ensureUser("Rohan Lost", "rohan.detail@college.edu", "RD001", Role.STUDENT);
+        User browsingStudent = ensureUser("Detail Browser", "detail.browser@college.edu", "RD002", Role.STUDENT);
+        CustomUserDetails browserDetails = new CustomUserDetails(browsingStudent);
         Item lost = new Item(
                 "Matte Black Wireless Headphones of Rohan 9000011111",
                 ItemCategory.ELECTRONICS,
@@ -1618,8 +1612,15 @@ class ItemWebControllerTests {
         foundCandidate.setCustodyLocation("Auditorium Security Desk #3");
         Item savedCandidate = itemService.reportItem(foundCandidate, "Found custody intake", "Staff Guard");
 
+        // Anonymous GET /items/{id} is rejected cleanly
         mockMvc.perform(get("/items/{id}", savedLost.getId()).with(anonymous()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
+
+        // Non-owner authenticated student sees safe view only
+        mockMvc.perform(get("/items/{id}", savedLost.getId()).with(user(browserDetails)))
                 .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andExpect(model().attribute("isOwner", false))
                 .andExpect(model().attribute("canViewFullDetails", false))
                 .andExpect(result -> {
@@ -1658,8 +1659,8 @@ class ItemWebControllerTests {
                     assertThat(html).doesNotContain("Chain-of-Custody Audit Timeline");
                 });
 
-        // Also check FOUND item custody location is masked from anonymous detail view
-        mockMvc.perform(get("/items/{id}", savedCandidate.getId()).with(anonymous()))
+        // Also check FOUND item custody location is masked from non-owner student detail view
+        mockMvc.perform(get("/items/{id}", savedCandidate.getId()).with(user(browserDetails)))
                 .andExpect(status().isOk())
                 .andExpect(result -> {
                     String html = result.getResponse().getContentAsString();
@@ -2099,22 +2100,22 @@ class ItemWebControllerTests {
                     assertThat(html).contains("admin.reviewer@campusfind.edu");
                 });
 
-        // Anonymous visitor and unrelated student see no history
-        for (var req : List.of(
-                get("/items/{id}", saved.getId()).with(anonymous()),
-                get("/items/{id}", saved.getId()).with(user(unrelatedDetails)))) {
-            mockMvc.perform(req)
-                    .andExpect(status().isOk())
-                    .andExpect(result -> {
-                        @SuppressWarnings("unchecked")
-                        List<?> histories = (List<?>) result.getModelAndView().getModel().get("histories");
-                        assertThat(histories).isEmpty();
-                        String html = result.getResponse().getContentAsString();
-                        assertThat(html).doesNotContain("Chain-of-Custody Audit Timeline");
-                        assertThat(html).doesNotContain("Matched private unlock code 4499");
-                        assertThat(html).doesNotContain("Officer Raman");
-                    });
-        }
+        // Anonymous visitor is redirected to /login; unrelated student sees no history
+        mockMvc.perform(get("/items/{id}", saved.getId()).with(anonymous()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
+
+        mockMvc.perform(get("/items/{id}", saved.getId()).with(user(unrelatedDetails)))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    @SuppressWarnings("unchecked")
+                    List<?> histories = (List<?>) result.getModelAndView().getModel().get("histories");
+                    assertThat(histories).isEmpty();
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(html).doesNotContain("Chain-of-Custody Audit Timeline");
+                    assertThat(html).doesNotContain("Matched private unlock code 4499");
+                    assertThat(html).doesNotContain("Officer Raman");
+                });
 
         // Underlying database remarks remain completely untouched
         List<ItemHistory> dbHistories = itemHistoryRepository.findByItemIdOrderByChangedAtDescIdDesc(saved.getId());
@@ -2164,34 +2165,40 @@ class ItemWebControllerTests {
         timedItem.setReporterEmail(owner.getEmail());
         Item saved = itemService.reportItem(timedItem, "Reported watch", owner.getFullName());
 
-        // Anonymous & non-owner student detail and catalog expose date ONLY ("15 Nov 2026"), not "14:37"
-        for (var authProc : List.of(anonymous(), user(otherDetails))) {
-            mockMvc.perform(get("/items/{id}", saved.getId()).with(authProc))
-                    .andExpect(status().isOk())
-                    .andExpect(result -> {
-                        PublicItemView view = (PublicItemView) result.getModelAndView().getModel().get("item");
-                        assertThat(view.getEventDate()).isEqualTo(exactTime.toLocalDate());
-                        String html = result.getResponse().getContentAsString();
-                        assertThat(html).contains("15 Nov 2026");
-                        assertThat(html).doesNotContain("14:37");
-                    });
+        // Anonymous requests redirect to /login
+        mockMvc.perform(get("/items/{id}", saved.getId()).with(anonymous()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
+        mockMvc.perform(get("/items").with(anonymous()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
 
-            mockMvc.perform(get("/items").with(authProc))
-                    .andExpect(status().isOk())
-                    .andExpect(result -> {
-                        @SuppressWarnings("unchecked")
-                        var page = (org.springframework.data.domain.Page<CatalogItemView>) result.getModelAndView().getModel().get("itemsPage");
-                        CatalogItemView row = page.getContent().stream()
-                                .filter(r -> r.getId().equals(saved.getId()))
-                                .findFirst()
-                                .orElseThrow();
-                        assertThat(row.getEventDate()).isEqualTo(exactTime.toLocalDate());
-                        assertThat(row.getExactDateEvent()).isNull();
-                        String html = result.getResponse().getContentAsString();
-                        assertThat(html).contains("15 Nov 2026");
-                        assertThat(html).doesNotContain("14:37");
-                    });
-        }
+        // Non-owner student detail and catalog expose date ONLY ("15 Nov 2026"), not "14:37"
+        mockMvc.perform(get("/items/{id}", saved.getId()).with(user(otherDetails)))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    PublicItemView view = (PublicItemView) result.getModelAndView().getModel().get("item");
+                    assertThat(view.getEventDate()).isEqualTo(exactTime.toLocalDate());
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(html).contains("15 Nov 2026");
+                    assertThat(html).doesNotContain("14:37");
+                });
+
+        mockMvc.perform(get("/items").with(user(otherDetails)))
+                .andExpect(status().isOk())
+                .andExpect(result -> {
+                    @SuppressWarnings("unchecked")
+                    var page = (org.springframework.data.domain.Page<CatalogItemView>) result.getModelAndView().getModel().get("itemsPage");
+                    CatalogItemView row = page.getContent().stream()
+                            .filter(r -> r.getId().equals(saved.getId()))
+                            .findFirst()
+                            .orElseThrow();
+                    assertThat(row.getEventDate()).isEqualTo(exactTime.toLocalDate());
+                    assertThat(row.getExactDateEvent()).isNull();
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(html).contains("15 Nov 2026");
+                    assertThat(html).doesNotContain("14:37");
+                });
 
         // Linked owner and admin retain exact timestamp ("15 Nov 2026, 14:37") on detail and catalog
         for (var authProc : List.of(user(ownerDetails), user(adminDetails))) {
@@ -2286,8 +2293,19 @@ class ItemWebControllerTests {
         assertThat(PublicItemView.generalizeLocation("science lab")).isEqualTo("Academic & Lab Area");
         assertThat(PublicItemView.generalizeLocation("reading hall")).isEqualTo("Library Area");
 
-        // Verify anonymous GET /items/{id} never leaks raw location and renders generalized zone
+        // Verify anonymous GET /items/{id} and GET /items redirect to /login
         mockMvc.perform(get("/items/{id}", groundFloorItem.getId()).with(anonymous()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
+        mockMvc.perform(get("/items").param("keyword", "Sports").with(anonymous()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
+
+        User zoneViewer = ensureUser("Zone Viewer", "zone.viewer@college.edu", "ZV-1", Role.STUDENT);
+        CustomUserDetails zoneViewerDetails = new CustomUserDetails(zoneViewer);
+
+        // Verify non-owner student GET /items/{id} never leaks raw location and renders generalized zone
+        mockMvc.perform(get("/items/{id}", groundFloorItem.getId()).with(user(zoneViewerDetails)))
                 .andExpect(status().isOk())
                 .andExpect(result -> {
                     PublicItemView view = (PublicItemView) result.getModelAndView().getModel().get("item");
@@ -2298,7 +2316,7 @@ class ItemWebControllerTests {
                     assertThat(html).doesNotContain("Sports &amp; Recreation Area");
                 });
 
-        mockMvc.perform(get("/items/{id}", labelCounterItem.getId()).with(anonymous()))
+        mockMvc.perform(get("/items/{id}", labelCounterItem.getId()).with(user(zoneViewerDetails)))
                 .andExpect(status().isOk())
                 .andExpect(result -> {
                     PublicItemView view = (PublicItemView) result.getModelAndView().getModel().get("item");
@@ -2310,7 +2328,7 @@ class ItemWebControllerTests {
 
         // Verify ItemSpecification.filterPublic / GET /items search agrees with generalized location mapping:
         // "Sports" finds sportsGroundItem ONLY (never groundFloorItem)
-        mockMvc.perform(get("/items").param("keyword", "Sports").with(anonymous()))
+        mockMvc.perform(get("/items").param("keyword", "Sports").with(user(zoneViewerDetails)))
                 .andExpect(status().isOk())
                 .andExpect(result -> {
                     @SuppressWarnings("unchecked")
@@ -2321,7 +2339,7 @@ class ItemWebControllerTests {
                 });
 
         // "Academic" finds scienceLabItem ONLY (never labelCounterItem)
-        mockMvc.perform(get("/items").param("keyword", "Academic").with(anonymous()))
+        mockMvc.perform(get("/items").param("keyword", "Academic").with(user(zoneViewerDetails)))
                 .andExpect(status().isOk())
                 .andExpect(result -> {
                     @SuppressWarnings("unchecked")
@@ -2332,7 +2350,7 @@ class ItemWebControllerTests {
                 });
 
         // "reading hall" and "Library" find readingHallItem and return generalized "Library Area" (never raw location)
-        mockMvc.perform(get("/items").param("keyword", "reading hall").with(anonymous()))
+        mockMvc.perform(get("/items").param("keyword", "reading hall").with(user(zoneViewerDetails)))
                 .andExpect(status().isOk())
                 .andExpect(result -> {
                     @SuppressWarnings("unchecked")
@@ -2341,7 +2359,7 @@ class ItemWebControllerTests {
                     assertThat(page.getContent()).extracting(CatalogItemView::getLocation).containsOnly("Library Area");
                 });
 
-        mockMvc.perform(get("/items").param("keyword", "Library").with(anonymous()))
+        mockMvc.perform(get("/items").param("keyword", "Library").with(user(zoneViewerDetails)))
                 .andExpect(status().isOk())
                 .andExpect(result -> {
                     @SuppressWarnings("unchecked")
@@ -2351,7 +2369,7 @@ class ItemWebControllerTests {
                 });
 
         // "Campus Grounds" finds groundFloorItem and labelCounterItem (both generalized to Campus Grounds)
-        mockMvc.perform(get("/items").param("keyword", "Campus Grounds").with(anonymous()))
+        mockMvc.perform(get("/items").param("keyword", "Campus Grounds").with(user(zoneViewerDetails)))
                 .andExpect(status().isOk())
                 .andExpect(result -> {
                     @SuppressWarnings("unchecked")

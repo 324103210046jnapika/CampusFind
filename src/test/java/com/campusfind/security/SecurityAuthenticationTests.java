@@ -583,4 +583,69 @@ class SecurityAuthenticationTests {
         mockMvc.perform(get("/items/report/lost").session(alpha1)).andExpect(status().isOk());
         mockMvc.perform(get("/items/report/lost").session(alpha2)).andExpect(status().isOk());
     }
+
+    @Test
+    @DisplayName("POST /register cannot escalate privileges to ADMIN via injected request parameters")
+    void registrationCannotEscalateToAdminRole() throws Exception {
+        mockMvc.perform(post("/register")
+                        .with(csrf())
+                        .param("fullName", "Sneaky User")
+                        .param("email", "sneaky@college.edu")
+                        .param("studentId", "123456")
+                        .param("password", "Pass@Word123")
+                        .param("confirmPassword", "Pass@Word123")
+                        .param("role", "ADMIN")
+                        .param("authorities", "ROLE_ADMIN"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login?registered=true"));
+
+        User registered = userRepository.findByEmailIgnoreCase("sneaky@college.edu").orElseThrow();
+        assertThat(registered.getRole()).isEqualTo(Role.STUDENT);
+
+        MockHttpSession sneakySession = new MockHttpSession(webApplicationContext.getServletContext());
+        mockMvc.perform(post("/login").session(sneakySession).with(csrf())
+                        .param("email", "sneaky@college.edu")
+                        .param("password", "Pass@Word123"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard"));
+
+        mockMvc.perform(get("/admin/users").session(sneakySession))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/items/{id}/status", sampleItem.getId())
+                        .session(sneakySession)
+                        .with(csrf())
+                        .param("newStatus", "POTENTIALLY_FOUND")
+                        .param("changedBy", "Sneaky User")
+                        .param("remarks", "Attempt"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Authentication-first policy blocks all anonymous operational & unspecified routes while permitting login, register, and static CSS")
+    void authenticationFirstGuestPolicyEnforced() throws Exception {
+        mockMvc.perform(get("/login")).andExpect(status().isOk());
+        mockMvc.perform(get("/register")).andExpect(status().isOk());
+        mockMvc.perform(get("/css/campusfind.css")).andExpect(status().isOk());
+
+        for (String protectedGetRoute : new String[]{
+                "/", "/dashboard", "/my-items", "/items", "/items/" + sampleItem.getId(),
+                "/items/" + sampleItem.getId() + "/photo",
+                "/items/report/lost", "/items/report/found",
+                "/admin/dashboard", "/admin/users", "/api/items", "/unknown-operational-path"
+        }) {
+            mockMvc.perform(get(protectedGetRoute))
+                    .andExpect(status().is3xxRedirection())
+                    .andExpect(redirectedUrl("http://localhost/login"));
+        }
+
+        mockMvc.perform(post("/items/report/lost")
+                        .with(csrf())
+                        .param("title", "Anon Attempt")
+                        .param("category", "KEYS")
+                        .param("description", "Anon desc")
+                        .param("location", "Library")
+                        .param("dateEvent", LocalDateTime.now().minusMinutes(5).toString().substring(0, 16)))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("http://localhost/login"));
+    }
 }

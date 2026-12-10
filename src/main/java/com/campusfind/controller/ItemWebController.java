@@ -62,6 +62,7 @@ import java.util.Set;
  */
 @Controller
 @RequestMapping("/items")
+@PreAuthorize("isAuthenticated()")
 public class ItemWebController {
 
     private static final Logger log = LoggerFactory.getLogger(ItemWebController.class);
@@ -99,6 +100,10 @@ public class ItemWebController {
                             @RequestParam(defaultValue = "10") int size,
                             Authentication authentication,
                             Model model) {
+        if (!isAuthenticatedUser(authentication)) {
+            return "redirect:/login";
+        }
+
         // Enforce safe page boundary
         int pageIndex = Math.max(0, page);
         int pageSize = (size > 0 && size <= 50) ? size : 10;
@@ -189,6 +194,9 @@ public class ItemWebController {
                                   String viewName,
                                   Model model,
                                   Authentication authentication) {
+        if (!isAuthenticatedUser(authentication)) {
+            return "redirect:/login";
+        }
         if (!model.containsAttribute("itemForm")) {
             ItemReportForm form = new ItemReportForm(reportType);
             if (!isAdmin(authentication)) {
@@ -210,6 +218,9 @@ public class ItemWebController {
                                     RedirectAttributes redirectAttributes,
                                     Model model,
                                     Authentication authentication) {
+        if (!isAuthenticatedUser(authentication)) {
+            return "redirect:/login";
+        }
         form.setReportType(reportType);
         boolean adminIntake = isAdmin(authentication);
 
@@ -318,6 +329,10 @@ public class ItemWebController {
 
     @GetMapping("/{id}")
     public String showItemDetails(@PathVariable Long id, Model model, Authentication authentication) {
+        if (!isAuthenticatedUser(authentication)) {
+            return "redirect:/login";
+        }
+
         Item item = itemService.getItemById(id);
 
         boolean isAdmin = isAdmin(authentication);

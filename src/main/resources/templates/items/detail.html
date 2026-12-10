@@ -90,7 +90,7 @@
                             <i th:if="${item.category.name() == 'OTHERS' or item.category.name() == 'OTHER'}" class="bi bi-box fs-1 text-secondary"></i>
                             <div th:if="${canViewFullDetails}" class="small fw-semibold mt-2 text-secondary">No Photo Uploaded</div>
                             <div th:if="${canViewFullDetails}" class="small text-muted" style="font-size: 0.75rem;">Verified by physical distinguishing marks</div>
-                            <div th:unless="${canViewFullDetails}" class="small fw-semibold mt-2 text-secondary">Public Catalog Preview</div>
+                            <div th:unless="${canViewFullDetails}" class="small fw-semibold mt-2 text-secondary">Safe Catalog Preview</div>
                             <div th:unless="${canViewFullDetails}" class="small text-muted" style="font-size: 0.75rem;">Evidence photos and marks restricted to verified owner &amp; staff</div>
                         </div>
                     </div>
@@ -166,7 +166,7 @@
             </div>
             <div class="mb-4" th:unless="${canViewFullDetails}">
                 <h6 class="fw-bold mb-2 small text-uppercase" style="color: var(--cf-navy-800); font-size: 0.78rem;">
-                    <i class="bi bi-shield-check text-teal me-1"></i> Public Summary
+                    <i class="bi bi-shield-check text-teal me-1"></i> Catalog Summary
                 </h6>
                 <div class="p-3 bg-light rounded-3 border text-muted small" th:text="${item.safeSummary}">
                     Public summary goes here...

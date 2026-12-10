@@ -24,7 +24,7 @@
             <i class="bi bi-list fs-2 text-white"></i>
         </button>
         <div class="collapse navbar-collapse" id="navbarContent">
-            <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3 gap-1">
+            <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3 gap-1" sec:authorize="isAuthenticated()">
                 <li class="nav-item">
                     <a class="nav-link" th:href="@{/dashboard}">
                         <i class="bi bi-grid-1x2"></i> Dashboard
@@ -42,15 +42,18 @@
                     </a>
                 </li>
             </ul>
+            <div class="me-auto" sec:authorize="isAnonymous()"></div>
 
             <div class="d-flex flex-wrap align-items-center gap-2 mt-2 mt-lg-0">
-                <!-- Action Buttons -->
-                <a th:href="@{/items/report/lost}" class="btn btn-cf-lost">
-                    <i class="bi bi-question-circle"></i> Report Lost
-                </a>
-                <a th:href="@{/items/report/found}" class="btn btn-cf-found">
-                    <i class="bi bi-box-seam"></i> Report Found
-                </a>
+                <!-- Action Buttons (Authenticated Users Only) -->
+                <div sec:authorize="isAuthenticated()" class="d-flex flex-wrap align-items-center gap-2">
+                    <a th:href="@{/items/report/lost}" class="btn btn-cf-lost">
+                        <i class="bi bi-question-circle"></i> Report Lost
+                    </a>
+                    <a th:href="@{/items/report/found}" class="btn btn-cf-found">
+                        <i class="bi bi-box-seam"></i> Report Found
+                    </a>
+                </div>
 
                 <!-- Unauthenticated Options (Sign In & Register) -->
                 <div sec:authorize="isAnonymous()" class="d-flex align-items-center gap-2 ms-lg-2">
@@ -103,8 +106,8 @@
                     </ul>
                 </div>
 
-                <!-- Actuator Health Quick Link -->
-                <a th:href="@{/actuator/health}" target="_blank" class="btn btn-sm btn-outline-light rounded-pill px-2" title="System Health &amp; Actuator Metrics">
+                <!-- Actuator Health Quick Link (Admins Only) -->
+                <a sec:authorize="hasRole('ADMIN')" th:href="@{/actuator/health}" target="_blank" class="btn btn-sm btn-outline-light rounded-pill px-2" title="System Health &amp; Actuator Metrics">
                     <i class="bi bi-heart-pulse"></i>
                 </a>
             </div>

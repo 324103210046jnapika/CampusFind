@@ -59,30 +59,29 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .authorizeHttpRequests(authorize -> authorize
-                        // Static web assets
-                        .requestMatchers("/css/**", "/js/**", "/images/**", "/favicon.ico").permitAll()
+                        // Required static CSS, JS, images, and favicon only
+                        .requestMatchers(HttpMethod.GET, "/css/**", "/js/**", "/images/**", "/favicon.ico").permitAll()
 
-                        // Actuator health check and info
-                        .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                        // Public authentication and student registration endpoints only
+                        .requestMatchers(HttpMethod.GET, "/login", "/register").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/register").permitAll()
 
-                        // Public catalog browsing, search, and item detail pages
-                        .requestMatchers(HttpMethod.GET, "/", "/dashboard", "/items", "/items/*").permitAll()
-
-                        // Protected item photo streaming (owner or admin enforced in controller)
-                        .requestMatchers(HttpMethod.GET, "/items/*/photo").authenticated()
-
-                        // Public authentication endpoints
-                        .requestMatchers("/login", "/register").permitAll()
+                        // Minimal unauthenticated liveness/health status probe only (details restricted to ADMIN);
+                        // all other actuator endpoints including /actuator/info require ADMIN
+                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                        .requestMatchers("/actuator/**").hasRole("ADMIN")
 
                         // Administrative operations: status transitions, owner notifications & admin paths
                         .requestMatchers(HttpMethod.POST, "/items/*/status", "/items/*/contact-owner").hasRole("ADMIN")
                         .requestMatchers("/admin/**").hasRole("ADMIN")
 
-                        // Authenticated student & admin item reporting, self-recovery, and user actions
-                        .requestMatchers(HttpMethod.POST, "/items/*/self-recover").authenticated()
-                        .requestMatchers("/items/report/**", "/my-items/**").authenticated()
+                        // Authenticated student & admin operational routes (dashboard, safe catalog, reporting, self-recovery, photos)
+                        .requestMatchers(HttpMethod.GET, "/", "/dashboard", "/my-items/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/items", "/items/*", "/items/*/photo").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/items/report/lost", "/items/report/found").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/items/report/lost", "/items/report/found", "/items/*/self-recover").authenticated()
 
-                        // Any other request requires authentication
+                        // Default-deny for all unspecified routes (unauthenticated callers are redirected to /login)
                         .anyRequest().authenticated()
                 )
                 .formLogin(login -> login

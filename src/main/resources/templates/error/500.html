@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" lang="en">
 <head th:replace="~{layout/navbar :: head('Server Error')}"></head>
 <body>
 
@@ -18,11 +18,14 @@
             An unexpected error occurred while processing this recovery request.
         </p>
         <div class="d-flex justify-content-center gap-2">
-            <a th:href="@{/}" class="btn btn-cf-found px-4">
+            <a sec:authorize="isAuthenticated()" th:href="@{/dashboard}" class="btn btn-cf-found px-4">
                 <i class="bi bi-house-door me-1"></i> Recovery Central
             </a>
-            <a th:href="@{/items}" class="btn btn-cf-outline px-4">
+            <a sec:authorize="isAuthenticated()" th:href="@{/items}" class="btn btn-cf-outline px-4">
                 <i class="bi bi-grid me-1"></i> Browse Catalog
+            </a>
+            <a sec:authorize="isAnonymous()" th:href="@{/login}" class="btn btn-cf-found px-4">
+                <i class="bi bi-box-arrow-in-right me-1"></i> Sign In
             </a>
         </div>
     </div>
